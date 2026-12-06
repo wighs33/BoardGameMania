@@ -1,9 +1,10 @@
 extends SceneTree
 ## 리듬 건반 헤드리스 테스트 (곡 두 개의 데이터 · 차트 · 레인 · 판정 · 점수 · 콤보 · 판 입력 · 게임 화면 흐름)
-## 실행: APPDATA 를 임시 폴더로 바꾸고 Godot_console.exe --headless --path . -s res://tests/test_rhythm_logic.gd --fixed-fps 60
-## (게임 화면 흐름 검사가 기록을 저장하므로 진짜 저장 파일을 건드리지 않게)
+## 실행: Godot_console.exe --headless --path . -s res://tests/test_rhythm_logic.gd --fixed-fps 60
+## 게임 화면 흐름 검사가 기록을 저장하므로 빈 시험용 파일(TEST_SAVE)에 쓰고 끝나면 지움. 진짜 저장 파일은 그대로
 
 const J := RhythmLogic.Judge
+const TEST_SAVE := "user://_test_rhythm.cfg"
 var _fail := 0
 
 
@@ -24,11 +25,15 @@ func _initialize() -> void:
 func _then_screens() -> void:
 	for k in 3:
 		await process_frame
+	# 게임 화면이 기록 · 설정을 저장하므로, 실제 기록 파일 대신 빈 시험용 파일을 씀 (끝나면 지움)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
+	root.get_node("Global").use_save_file(TEST_SAVE)
 	_test_board_input()
 	_test_game_flow()
 	for k in 6:   # 오디오 서버가 멈춘 재생을 놓아줄 때까지 (바로 끄면 음원이 새는 것처럼 보임). 헤드리스는 프레임이 실제 시간보다 빨리 돌아 실제로 기다림
 		OS.delay_msec(50)
 		await process_frame
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	print("RESULT: ", "ALL PASSED" if _fail == 0 else "%d FAILED" % _fail)
 	quit(1 if _fail > 0 else 0)
 

@@ -133,13 +133,15 @@ var games: Array[Dictionary] = [
 	},
 ]
 
+## 기록 · 설정 파일. 테스트는 use_save_file() 로 다른 파일에 써서 실제 기록을 건드리지 않음
+var save_path := SAVE_PATH
 var _cfg := ConfigFile.new()
 var _fade: ColorRect
 var _busy := false
 
 
 func _ready() -> void:
-	_cfg.load(SAVE_PATH)
+	_cfg.load(save_path)
 	get_tree().root.theme = UIKit.make_theme()
 	var layer := CanvasLayer.new()
 	layer.layer = 100
@@ -176,13 +178,20 @@ func go_home() -> void:
 
 
 # ── 설정 / 기록 ────────────────────────────────────────
+## 이제부터 path 파일을 기록 · 설정 파일로 씀 (테스트용: 실제 기록 파일은 그대로 둠)
+func use_save_file(path: String) -> void:
+	save_path = path
+	_cfg = ConfigFile.new()
+	_cfg.load(path)
+
+
 func get_setting(game_id: String, key: String, default: Variant) -> Variant:
 	return _cfg.get_value("settings_" + game_id, key, default)
 
 
 func set_setting(game_id: String, key: String, value: Variant) -> void:
 	_cfg.set_value("settings_" + game_id, key, value)
-	_cfg.save(SAVE_PATH)
+	_cfg.save(save_path)
 
 
 func get_stat(game_id: String, key: String) -> int:
@@ -191,13 +200,13 @@ func get_stat(game_id: String, key: String) -> int:
 
 func add_stat(game_id: String, key: String, amount: int = 1) -> void:
 	_cfg.set_value("stats_" + game_id, key, get_stat(game_id, key) + amount)
-	_cfg.save(SAVE_PATH)
+	_cfg.save(save_path)
 
 
 ## 더하지 않고 값을 그대로 적음 (최고 기록 등)
 func set_stat(game_id: String, key: String, value: int) -> void:
 	_cfg.set_value("stats_" + game_id, key, value)
-	_cfg.save(SAVE_PATH)
+	_cfg.save(save_path)
 
 
 # ── 노치/홈바 안전 영역 (모바일) ───────────────────────
