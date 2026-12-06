@@ -1,12 +1,12 @@
-class_name GrowPerson
+class_name HeroPerson
 extends Node3D
-## 얼굴 없는 단색 사람 하나.
+## 얼굴 없는 단색 사람 하나 (히어로 체스 말의 몸. 예전 영웅키우기의 사람 모델을 옮겨 옴).
 ## 머리·몸통·팔·다리를 기본 도형(공, 캡슐)으로 짜 맞추고, speed에 맞춰 걷는 동작을 합니다.
 ## 주먹(punch), 맞기(hurt), 쓰러지기(knock_out), 활 쏘기(give_bow → shoot → release) 동작도 있습니다.
 ## 색은 이름 붙은 색 묶음(look)으로 나눠 쓰며, set_colors() 로 그 묶음을 쓰는 사람 모두의 색을 바꿉니다.
 ## 키는 약 1.07 (발끝 y = 0), 앞쪽은 -Z 입니다.
 
-const OUTLINE_SHADER := preload("res://games/herogrow/grow_outline.gdshader")
+const OUTLINE_SHADER := preload("res://games/herochess/hero_person_outline.gdshader")
 const STEP_LENGTH := 0.42   # 한 걸음 길이. 움직이는 빠르기와 발놀림을 맞추는 데 씀
 const PUNCH_TIME := 0.3     # 주먹을 뻗었다가 거둬들이는 시간 (준비 동작은 빼고)
 const PUNCH_PEAK := 0.09    # 주먹을 다 뻗는 순간 (준비 동작이 끝난 뒤부터 잼)

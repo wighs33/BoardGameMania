@@ -1,6 +1,6 @@
 class_name HeroStage
 extends SubViewport
-## 영웅키우기와 같은 3D 무대 하나: 58° 로 내려다보는 직교 카메라 (+ 해와 그림자). 배경은 투명.
+## 3D 무대 하나: 58° 로 내려다보는 직교 카메라 (+ 해와 그림자). 배경은 투명.
 ## 2D 화면에 그림으로 얹어 씀 (UIKit.premult_material 로 그려야 가장자리가 매끈함).
 ## 바닥 위 점 (x, 0, z) 는 화면에서 (x, z × SQ) 로, 높이 y 는 위로 y × CQ 만큼 보임 (칸 1 = ppu 화면 px)
 
@@ -28,7 +28,7 @@ func _init(with_sun: bool = true) -> void:
 	we.environment = env
 	add_child(we)
 	if with_sun:
-		# 영웅키우기와 같은 해: 그림자가 오른쪽 아래(화면 쪽)로 부드럽게 드리움
+		# 해: 그림자가 오른쪽 아래(화면 쪽)로 부드럽게 드리움
 		sun = DirectionalLight3D.new()
 		sun.rotation_degrees = Vector3(-66, 215, 0)
 		sun.light_energy = 0.16

@@ -57,8 +57,6 @@ func _draw() -> void:
 			pass
 		"draw":
 			_draw_paper(r)
-		"grow":
-			_draw_arena(r)
 		"planet":
 			_draw_space_box(r)
 		"bomb":
@@ -118,7 +116,7 @@ func _build() -> void:
 		"rummy":
 			_part(o + Vector2(c * 0.8, c * 0.2), _draw_joker)
 		"hero":
-			# 판 위의 검은 영웅(창) 뒤, 흰 영웅(마법사 모자) 앞: 영웅키우기와 같은 얼굴 없는 사람 (조각 자리 = 발끝)
+			# 판 위의 검은 영웅(창) 뒤, 흰 영웅(마법사 모자) 앞: 히어로 체스 말과 같은 얼굴 없는 사람 (조각 자리 = 발끝)
 			for k in 2:
 				var white := k == 1
 				_part(o + (Vector2(0.3, 0.86) if white else Vector2(0.7, 0.56)) * c, func(n: Node2D) -> void:
@@ -148,13 +146,6 @@ func _build() -> void:
 			_part(o + Vector2(c * 0.86, c * 0.72), func(n: Node2D) -> void:
 				n.draw_line(Vector2.ZERO, Vector2(c * 0.22, -c * 0.32), Color("#FFC93C"), c * 0.1, true)
 				n.draw_line(Vector2.ZERO, Vector2(c * 0.05, -c * 0.07), Color("#3D3450"), c * 0.1, true))
-		"grow":
-			# 뒤의 검은 적 둘 → 앞의 흰 영웅 (조각 자리 = 발끝, 그래서 기울이면 발끝을 축으로 흔들림)
-			for at: Vector2 in [Vector2(0.14, 0.6), Vector2(0.86, 0.64)]:
-				_part(o + at * c, func(n: Node2D) -> void:
-					_draw_person(n, c * 0.42, Color("#161616"), Color.WHITE, at.x > 0.5))
-			_part(o + Vector2(0.5, 0.86) * c, func(n: Node2D) -> void:
-				_draw_person(n, c * 0.52, Color("#FAFAFA"), Color("#161616"), false))
 		"planet":
 			# 우주 상자 위에서 좌우로 오가는 화성 (손에 든 행성)
 			_part(o + Vector2(0.5, 0.08) * c, func(n: Node2D) -> void: MergeArt.draw_unit(n, 3, Vector2.ZERO, c * 0.1))
@@ -225,10 +216,6 @@ func _animate() -> void:
 				_parts[k].position.y = o.y + c * (0.1 + f * 0.6)
 				_parts[k].modulate.a = minf(1.0, f * 6.0)
 			_parts[3].position = o + Vector2(c * (0.6 + 0.12 * sin(_t * 1.3)), c * (0.02 + 0.03 * sin(_t * 7.0)))
-		"grow":
-			_parts[0].rotation = sin(_t * 3.0) * 0.07
-			_parts[1].rotation = -sin(_t * 3.0 + 1.2) * 0.07
-			_parts[2].position.y = o.y + c * 0.86 - bob * c * 0.04
 
 
 func _draw_wall(r: Rect2) -> void:
@@ -307,7 +294,7 @@ func _draw_code_tile(ci: CanvasItem, r: Rect2, i: int, off: Vector2) -> void:
 
 
 func _draw_hero_chess(r: Rect2) -> void:
-	# 영웅키우기 바닥 같은 판: 회색 띠 · 밝은 칸 · 칸 모서리 점 · 검은 둘레 선
+	# 히어로 체스 바닥 같은 판: 회색 띠 · 밝은 칸 · 칸 모서리 점 · 검은 둘레 선
 	var c := r.size.x
 	var k := c / 3.0
 	var slab := Rect2(r.position + Vector2(0, c * 0.1), Vector2(c, c * 0.82)).grow(c * 0.07)
@@ -377,16 +364,6 @@ func _draw_joker(n: Node2D) -> void:
 	n.draw_circle(Vector2(-tw * 0.11, -th * 0.09), tw * 0.045, Color("#3D3450"), true, -1.0, true)
 	n.draw_circle(Vector2(tw * 0.11, -th * 0.09), tw * 0.045, Color("#3D3450"), true, -1.0, true)
 	n.draw_arc(Vector2(0, -th * 0.04), tw * 0.15, 0.3, PI - 0.3, 10, Color("#3D3450"), 2.0, true)
-
-
-## 영웅키우기: 둥근 격투장 바닥 (비스듬히 내려다본 원)
-func _draw_arena(r: Rect2) -> void:
-	var c := r.size.x
-	draw_set_transform(r.position + Vector2(c * 0.5, c * 0.74), 0.0, Vector2(1.0, 0.42))
-	draw_circle(Vector2(0, c * 0.08), c * 0.6, Color(0, 0, 0, 0.18), true, -1.0, true)
-	draw_circle(Vector2.ZERO, c * 0.6, Color("#161616"), true, -1.0, true)
-	draw_circle(Vector2.ZERO, c * 0.56, Color("#EDEDED"), true, -1.0, true)
-	draw_set_transform(Vector2.ZERO)
 
 
 ## 얼굴 없는 사람 하나 (발끝이 원점, 키 h). 선 색으로 한 겹 크게 그린 뒤 몸 색으로 덮어 윤곽선을 만듦.

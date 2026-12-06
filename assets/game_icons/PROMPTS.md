@@ -4,7 +4,7 @@
 
 ## 넣는 법
 
-1. 그림을 **`assets/game_icons/<게임 id>.png`** 로 저장합니다 (예: `herogrow.png`).
+1. 그림을 **`assets/game_icons/<게임 id>.png`** 로 저장합니다 (예: `herochess.png`).
    - 정사각형 512×512 또는 1024×1024, **배경이 투명한 PNG**.
    - 투명 배경을 못 만드는 도구라면 흰 단색 배경으로 만든 뒤 배경을 지웁니다.
 2. Godot 편집기를 한 번 열어 그림을 불러오게 합니다.
@@ -30,15 +30,7 @@ ground, photorealism, 3D render look, glossy plastic, thin lines, tiny details.
 
 ---
 
-## 먼저 요청한 4개
-
-### herogrow.png — 영웅키우기 (칸 색 #F05D5E 코랄 빨강)
-```
-A brave little chibi archer hero in a cyan hood, pulling back a glowing yellow bow and aiming
-straight up, while a wobbly black goo blob with two angry white eyes rises from below.
-The hero and arrow are the focus. Do not use coral red (#F05D5E) as a main color; it is the
-tile color behind the icon.
-```
+## 먼저 요청한 3개
 
 ### herochess.png — 히어로 체스 (칸 색 #3FA9F5 파랑)
 ```

@@ -1,7 +1,7 @@
 class_name HeroModels
 extends RefCounted
-## 히어로 체스 3D 모양: 영웅키우기와 똑같은 사람(GrowPerson)에 다는 영웅별 물건, 기사의 말, 성 · 포탑 · 지뢰 · 십자가 · 벽.
-## 모두 영웅키우기처럼 빛을 안 받는 한 가지 색 + 화면 기준 윤곽선 (색 묶음 = GrowPerson look).
+## 히어로 체스 3D 모양: 얼굴 없는 사람(HeroPerson)에 다는 영웅별 물건, 기사의 말, 성 · 포탑 · 지뢰 · 십자가 · 벽.
+## 모두 빛을 안 받는 한 가지 색 + 화면 기준 윤곽선 (색 묶음 = HeroPerson look).
 ## 흰 편 = 흰 몸에 검은 선, 검은 편 = 검은 몸에 흰 선. 길이 단위는 사람 키 ≈ 1.07, 앞쪽 -Z
 ##   기사: 창 (말을 타면 말 위)   병사: 칼 · 둥근 방패   천사: 머리 위 고리 · 날개   마법사: 챙 달린 높은 고깔 · 구슬 지팡이
 ##   성직자: 주교관 · 십자 지팡이 로봇: 각진 몸통 · 팔다리 · 안테나 · 귀 나사 · 태엽   전사: 뿔 투구 · 등의 대검  닌자: 회색 머리띠 · 양손 표창
@@ -21,7 +21,7 @@ const LOOKS := {
 	"hc_dark": [Color(0.17, 0.09, 0.27), Color(0.8, 0.55, 1.0)],         # 흑기사
 	"hc_grey_w": [Color(0.55, 0.55, 0.55), Color(0.05, 0.05, 0.05)],     # 회색 물건 (닌자 머리띠): 흰 편은 검은 선
 	"hc_grey_b": [Color(0.5, 0.5, 0.5), Color(1, 1, 1)],                 # 검은 편은 흰 선
-	"hc_flash": [Color(0.55, 0.55, 0.55), Color(1, 1, 1)],               # 맞는 순간 번쩍 (영웅키우기 flash 와 같은 색, 윤곽선만 히어로 체스 것)
+	"hc_flash": [Color(0.55, 0.55, 0.55), Color(1, 1, 1)],               # 맞는 순간 번쩍 (HeroPerson 기본 flash 와 같은 색, 윤곽선만 히어로 체스 것)
 }
 const FLASH := "hc_flash"
 
@@ -33,14 +33,14 @@ static var _line_mats := {}
 static var _merged := {}   # 합친 도형 (같은 조각 · 같은 자리면 다시 씀)
 
 
-## 색 묶음을 GrowPerson 에 등록 (한 번만). 윤곽선은 그림자 계산에 안 들어가는 히어로 체스 것으로 바꿈
+## 색 묶음을 HeroPerson 에 등록 (한 번만). 윤곽선은 그림자 계산에 안 들어가는 히어로 체스 것으로 바꿈
 static func init_looks() -> void:
 	if _ready_looks:
 		return
 	_ready_looks = true
 	for n: String in LOOKS:
-		(GrowPerson.look_material(n).next_pass as ShaderMaterial).shader = OUTLINE
-		GrowPerson.set_colors(LOOKS[n][0], LOOKS[n][1], 2.0, n)
+		(HeroPerson.look_material(n).next_pass as ShaderMaterial).shader = OUTLINE
+		HeroPerson.set_colors(LOOKS[n][0], LOOKS[n][1], 2.0, n)
 
 
 ## 편 p 의 색 묶음 (무력 · 흑기사면 그 모습)
@@ -63,7 +63,7 @@ static func other_look(look: String) -> String:
 
 static func body_mat(look: String) -> StandardMaterial3D:
 	init_looks()
-	return GrowPerson.look_material(look)
+	return HeroPerson.look_material(look)
 
 
 ## 선 색 한 가지로 칠하는 재질 (성 문 · 포탑 눈처럼 몸에 그린 무늬)
@@ -209,7 +209,7 @@ static func arc_tube(R: float, a0: float, a1: float, r0: float, r1: float) -> Me
 		return st.commit())
 
 
-## 도형 하나를 parent 아래에 놓음 (mat 이 null 이면 나중에 GrowPerson 이 색을 입힘)
+## 도형 하나를 parent 아래에 놓음 (mat 이 null 이면 나중에 HeroPerson 이 색을 입힘)
 static func part(parent: Node3D, mesh: Mesh, pos: Vector3, rot: Vector3 = Vector3.ZERO, scl: Vector3 = Vector3.ONE,
 		mat: Material = null) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
@@ -350,7 +350,7 @@ static func _prune(n: Node, keep: Array) -> void:
 # ══════════════════════════════════════════════════════
 ## 영웅 kind 의 물건들 [[노드, 다는 자리("body" · "hand_l" · "hand_r"), 흔들 정보 또는 null], …]
 ## 흔들 정보 {axis: 0 x · 2 z, amp, speed, base}: 날개 · 머리띠 끈처럼 가만히 있어도 살랑임
-## hold: 팔을 앞으로 드는 정도 (GrowPerson.arm_hold), shapes: 바꿀 몸 도형 {부위: [모양, 크기]} (로봇의 각진 몸)
+## hold: 팔을 앞으로 드는 정도 (HeroPerson.arm_hold), shapes: 바꿀 몸 도형 {부위: [모양, 크기]} (로봇의 각진 몸)
 static func items(kind: int) -> Dictionary:
 	var list: Array = []
 	var hold := Vector2.ZERO
@@ -511,7 +511,7 @@ static func shuriken() -> Node3D:
 const HORSE_SEAT := 0.24   # 말에 탄 사람을 올려 앉히는 높이
 
 
-## 말 (앞쪽 -Z). 다리 넷은 meta "legs" 로 (걸을 때 흔듦). 색은 GrowPerson 에 달면 입혀짐
+## 말 (앞쪽 -Z). 다리 넷은 meta "legs" 로 (걸을 때 흔듦). 색은 HeroPerson 에 달면 입혀짐
 static func horse() -> Node3D:
 	var h := Node3D.new()
 	part(h, cap(0.165, 0.78), Vector3(0, 0.46, 0.02), Vector3(PI / 2.0, 0, 0))

@@ -1,5 +1,5 @@
 // 히어로 체스 바닥: 칸 · 바닥 표시를 그린 2D 그림(ground)을 그대로 입히고,
-// 해 그림자만 영웅키우기 바닥처럼 0.55 배로 어둡게 (빛 받는 곳 = 그림 색 그대로).
+// 해 그림자만 0.55 배로 어둡게 (빛 받는 곳 = 그림 색 그대로).
 shader_type spatial;
 render_mode specular_disabled, ambient_light_disabled;
 

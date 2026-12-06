@@ -1,13 +1,13 @@
 class_name HeroPuppet
 extends Node3D
-## 히어로 체스 말 하나: 영웅키우기와 똑같은 얼굴 없는 사람(GrowPerson)에 그 영웅을 알아보는 물건을 달아 줌.
+## 히어로 체스 말 하나: 얼굴 없는 사람(HeroPerson)에 그 영웅을 알아보는 물건을 달아 줌.
 ## 기사가 말을 타면 말 위에 앉힘. 판이 자리 · 방향 · 크기를 정해 주면, 걷기 · 숨쉬기 · 날개 살랑임은 여기서 함.
 ## 크기 HeroModels.SCALE, 앞쪽 -Z
 
 var kind := -1
 var look := ""
 var mounted := false
-var person: GrowPerson
+var person: HeroPerson
 var horse: Node3D
 ## 이번 프레임에 움직인 빠르기 (판 단위/초). 0 보다 크면 걷거나 말이 달림
 var speed := 0.0
@@ -51,8 +51,8 @@ func _ready() -> void:
 func _build() -> void:
 	if person != null:
 		person.queue_free()
-	person = GrowPerson.new()
-	person.flash_look = HeroModels.FLASH   # 윤곽선 셰이더가 다른 영웅키우기 flash 를 쓰면 처음 맞을 때 셰이더를 새로 준비하느라 멈칫함
+	person = HeroPerson.new()
+	person.flash_look = HeroModels.FLASH   # 윤곽선 셰이더가 다른 HeroPerson 기본 flash 를 쓰면 처음 맞을 때 셰이더를 새로 준비하느라 멈칫함
 	person.look = look
 	add_child(person)
 	_sways.clear()
@@ -118,7 +118,7 @@ func knock_out() -> void:
 		person.knock_out()
 
 
-## 몸짓 (GrowPerson.gesture). "spin" 이면 몸 전체가 한 바퀴 돎. 천사는 몸짓하는 동안 날개를 퍼덕임
+## 몸짓 (HeroPerson.gesture). "spin" 이면 몸 전체가 한 바퀴 돎. 천사는 몸짓하는 동안 날개를 퍼덕임
 func gesture(name: String, length: float) -> void:
 	if person == null:
 		return

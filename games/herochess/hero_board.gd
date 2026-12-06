@@ -1,7 +1,7 @@
 class_name HeroBoard
 extends Control
-## 히어로 체스 판 – 영웅키우기와 같은 3D 무대와 터치 입력. 공격 효과 모양은 HeroFx
-## 영웅은 영웅키우기와 똑같은 얼굴 없는 사람(흰 편 · 검은 편)에 영웅마다 알아보는 물건을 단 것 (HeroPuppet · HeroModels).
+## 히어로 체스 판 – 3D 무대와 터치 입력. 공격 효과 모양은 HeroFx
+## 영웅은 얼굴 없는 사람(HeroPerson, 흰 편 · 검은 편)에 영웅마다 알아보는 물건을 단 것 (HeroPuppet · HeroModels).
 ## 층 (아래 → 위): 판 옆면(2D) → 3D 무대 [바닥 + 영웅 · 성 · 벽 · 포탑 · 지뢰 · 십자가, 해 그림자]
 ##   → 유령 무대(반투명) → 효과 · 표시 아이콘(2D) → 영웅 표식 · 별 · 배리어 · 성 하트(2D)
 ## 바닥은 칸 · 이동 점 · 선택 고리 같은 바닥 표시를 2D 로 그린 그림(_ground)을 3D 바닥에 입힌 것: 바뀔 때만 다시 그림.
@@ -9,11 +9,11 @@ extends Control
 
 signal cell_tapped(c: Vector2i)
 
-const FLOOR_A := Color(0.93, 0.93, 0.93)     # 영웅키우기 바닥 색
+const FLOOR_A := Color(0.93, 0.93, 0.93)     # 바닥 색
 const FLOOR_B := Color(0.885, 0.885, 0.885)
-const FLOOR_DOT := Color(0.76, 0.76, 0.76)   # 영웅키우기 바닥의 점
-const FLOOR_OUT := Color(0.7, 0.7, 0.7)      # 칸 둘레 띠 (영웅키우기의 격투장 밖)
-const FLOOR_LINE := Color(0.1, 0.1, 0.1)     # 칸 둘레 선 (영웅키우기의 경계선)
+const FLOOR_DOT := Color(0.76, 0.76, 0.76)   # 바닥의 점
+const FLOOR_OUT := Color(0.7, 0.7, 0.7)      # 칸 둘레 띠
+const FLOOR_LINE := Color(0.1, 0.1, 0.1)     # 칸 둘레 선
 const CASTLE_CELL := Color(0.82, 0.82, 0.82)
 const SIDE_C := Color(0.5, 0.5, 0.5)         # 판 앞 옆면
 const INK_MARK := Color(0.1, 0.1, 0.1)       # 밝은 바닥 위 무채색 표시
@@ -381,7 +381,7 @@ func attack_fx(style: int, from: Vector2i, cell: Vector2i, delay: float = 0.0, b
 
 
 ## 영웅 몸짓 (이동 · 능력 순간): delay 뒤에 motion 을 length 초 동안 하고, target 칸이 있으면 그쪽을 봄.
-## 몸짓마다 어울리는 효과도 붙음 (휘두른 자국 · 반짝임 · 먼지 …). motion: GrowPerson.gesture 이름
+## 몸짓마다 어울리는 효과도 붙음 (휘두른 자국 · 반짝임 · 먼지 …). motion: HeroPerson.gesture 이름
 func act(id: int, motion: String, target: Vector2i = NO_CELL, delay: float = 0.0, length: float = 0.5) -> void:
 	_acts.append({"id": id, "m": motion, "target": target, "t0": _time + delay, "len": length})
 	var at: Variant = _any_pos(id)
@@ -950,7 +950,7 @@ func _draw_floor() -> void:
 		ci.draw_arc(sc, _cell * 0.24, 0, TAU, 28, Color(1, 1, 1, 0.6), maxf(1.5, _cell * 0.035), true)
 		ci.draw_arc(sc, _cell * 0.12, 0, TAU, 20, Color(1, 1, 1, 0.5), maxf(1.2, _cell * 0.03), true)
 		ci.draw_circle(sc + Vector2(-0.16, -0.17) * _cell, _cell * 0.045, Color(1, 1, 1, 0.75), true, -1.0, true)
-	# 영웅키우기 바닥의 점: 칸 모서리마다
+	# 바닥의 점: 칸 모서리마다
 	for y in range(1, HeroLogic.H):
 		for x in range(1, HeroLogic.W):
 			ci.draw_circle(_g0 + Vector2(x, y) * _cell, _cell * 0.045, FLOOR_DOT, true, -1.0, true)
