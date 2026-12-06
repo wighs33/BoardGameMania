@@ -1,5 +1,5 @@
 extends GameScreen
-## 벽 땅따먹기 – 게임 화면 (룰 1 · 룰 2 공용)
+## 집넓히기 – 게임 화면 (9×9 판, 동그라미 · 네모 · 세모 말, 세모는 집에 들어가기 전까지 내 벽을 넘을 수 있음)
 ## 경기 방식: 서바이벌(3인전 → 남은 둘이 1:1) / 3인전 / 1:1
 ## 공통 UI(상단 바, 카드, 팝업)는 GameScreen 에 있음
 ##
@@ -11,9 +11,7 @@ extends GameScreen
 const MATCH_IDS := ["survival", "trio", "duel"]
 const MATCH_LABELS := ["서바이벌", "3인전", "1:1"]
 const TURN_LIMIT := 90.0
-
-## 1 = 기본 룰, 2 = 사각·원형 말 룰 (씬에서 지정)
-@export var rule: int = 1
+const KIND_NAMES := {WallLogic.Kind.ROUND: "동그라미", WallLogic.Kind.SQUARE: "네모", WallLogic.Kind.TRI: "세모"}
 
 var logic: WallLogic
 var ai: WallAI = null
@@ -43,7 +41,7 @@ var _last_area: Array = []
 #  GameScreen 설정
 # ══════════════════════════════════════════════════════
 func _game_title() -> String:
-	return "벽 땅따먹기" if rule == 1 else "벽 땅따먹기 2"
+	return "집넓히기"
 
 
 func _rules_text() -> String:
@@ -51,18 +49,14 @@ func _rules_text() -> String:
 	var c2 := UIKit.GREEN.darkened(0.15).to_html(false)
 	var c3 := UIKit.player_dark(1).to_html(false)
 	var c4 := UIKit.ORANGE.darkened(0.1).to_html(false)
-	var place := "정해진 순서(1-2-3-3-2-1)대로 빈칸에 말을 하나씩 놓아요."
-	var move := "내 말 하나를 상하좌우로 [b]1칸 또는 2칸[/b] 움직여요. 꺾어도 되고, 갔다가 되돌아와도 돼요."
-	if rule == 2:
-		place = "정해진 순서대로 [b]네모 말 · 동그라미 말[/b] 중 하나를 골라 빈칸에 놓아요."
-		move = "[b]네모 말[/b]은 한 방향으로 곧게 1~2칸, [b]동그라미 말[/b]은 1칸 간 뒤 원하면 왼쪽/오른쪽으로 꺾어 1칸 더 가요."
 	return (
-		"[color=#%s]1. 말 놓기[/color]  %s\n" % [c1, place]
-		+ "[color=#%s]2. 이동[/color]  %s 다른 말과 벽은 지나갈 수 없어요. 움직이지 않고 [b]제자리[/b]에서 벽만 세워도 돼요.\n" % [c2, move]
-		+ "[color=#%s]3. 벽 세우기[/color]  움직인 말이 선 칸의 네 변 중 한 곳에 [b]꼭[/b] 벽을 세워요.\n" % c3
-		+ "[color=#%s]4. 벽 부수기[/color] (3인전)  한 판에 딱 한 번, 가는 길의 벽 하나를 부수고 지나갈 수 있어요.\n" % c4
-		+ "[color=#%s]5. 끝[/color]  모든 사람의 말이 벽으로 갈라지면 끝! 내 말이 있는 구역의 칸 수가 가장 많으면 1등. (같으면 가장 큰 구역 비교)\n" % c1
-		+ "[color=#%s]6. 서바이벌[/color]  3인전 1등은 생존 확정! 나머지 둘이 1:1로 겨뤄 진 사람이 탈락해요. 1:1은 말 4개(2개는 정해진 자리)로 시작하고 벽 부수기는 없어요." % c2
+		"[color=#%s]1. 말 놓기[/color]  각자 [b]동그라미 · 네모 · 세모[/b] 말을 하나씩 가져요. 정해진 순서(1-2-3-3-2-1-1-2-3)대로 어떤 말을 놓을지 골라 빈칸에 놓아요.\n" % c1
+		+ "[color=#%s]2. 이동[/color]  [b]네모[/b]는 한 방향으로 곧게 1~2칸, [b]동그라미[/b]는 1칸 간 뒤 원하면 왼쪽/오른쪽으로 꺾어 1칸 더, [b]세모[/b]는 가로 · 세로로 1칸 가요. 다른 말과 벽은 지나갈 수 없어요. 움직이지 않고 [b]제자리[/b]에서 벽만 세워도 돼요.\n" % c2
+		+ "[color=#%s]3. 세모는 내 벽 통과[/color]  세모는 [b]내가 세운 벽[/b]을 넘어서 1칸 갈 수 있어요. 다른 사람이 세운 벽은 못 넘어요. 세모가 있는 구역이 한 번 [b]집[/b](내 말만 있는 구역)이 되면 그때부터는 벽을 못 넘어요.\n" % c4
+		+ "[color=#%s]4. 벽 세우기[/color]  움직인 말이 선 칸의 네 변 중 한 곳에 [b]꼭[/b] 벽을 세워요.\n" % c3
+		+ "[color=#%s]5. 벽 부수기[/color] (3인전)  한 판에 딱 한 번, 가는 길의 벽 하나를 부수고 지나갈 수 있어요.\n" % c4
+		+ "[color=#%s]6. 끝[/color]  모든 사람의 말이 벽으로 갈라지면 끝! 내 말이 있는 구역의 칸 수가 가장 많으면 1등. (같으면 가장 큰 구역 비교)\n" % c1
+		+ "[color=#%s]7. 서바이벌[/color]  3인전 1등은 생존 확정! 나머지 둘이 1:1로 겨뤄 진 사람이 탈락해요. 1:1도 세 말을 하나씩 놓고(1-2-2-1-1-2) 시작하고, 벽 부수기는 없어요." % c2
 	)
 
 
@@ -111,7 +105,7 @@ func subject(p: int) -> String:
 #  화면 구성
 # ══════════════════════════════════════════════════════
 func _ready() -> void:
-	game_id = "wall" if rule == 1 else "wall2"
+	game_id = "house"
 	mode = str(Global.get_setting(game_id, "mode", "ai_normal"))
 	match_type = str(Global.get_setting(game_id, "match", "survival"))
 	timer_on = bool(Global.get_setting(game_id, "timer", false))
@@ -125,14 +119,14 @@ func _ready() -> void:
 	content.add_child(board)
 	attach_toast(board)
 
-	# 룰 2 말 놓기: 어떤 말을 놓을지 고르기
+	# 말 놓기: 남은 말 중 어떤 말을 놓을지 고르기 (동그라미 · 네모 · 세모)
 	kind_row = HBoxContainer.new()
 	kind_row.add_theme_constant_override("separation", 14)
 	kind_row.visible = false
 	content.add_child(kind_row)
 	var kgroup := ButtonGroup.new()
-	for k in [WallLogic.Kind.SQUARE, WallLogic.Kind.ROUND]:
-		var b := UIKit.make_toggle("네모 말 놓기" if k == WallLogic.Kind.SQUARE else "동그라미 말 놓기", UIKit.PURPLE, kgroup, 26)
+	for k in WallLogic.KINDS:
+		var b := UIKit.make_toggle(KIND_NAMES[k], UIKit.PURPLE, kgroup, 26)
 		b.custom_minimum_size = Vector2(0, 72)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var kind: int = k
@@ -161,7 +155,7 @@ func _ready() -> void:
 	# 설정 화면 뒤에 보일 빈 판
 	seats = [0, 1, 2]
 	logic = WallLogic.new()
-	logic.setup_trio(rule)
+	logic.setup_trio()
 	board.setup(logic, _colors())
 	setup_cards(seats)
 	_last_area = [0, 0, 0]
@@ -233,9 +227,9 @@ func _start_round(ids: Array) -> void:
 	seats = ids
 	logic = WallLogic.new()
 	if ids.size() == 3:
-		logic.setup_trio(rule)
+		logic.setup_trio()
 	else:
-		logic.setup_duel(rule)
+		logic.setup_duel()
 	board.setup(logic, _colors())
 	setup_cards(seats)
 	_last_area = []
@@ -297,14 +291,21 @@ func _begin_human() -> void:
 	if logic.phase == WallLogic.Phase.PLACE:
 		board.place_mode = true
 		var kinds := logic.remaining_kinds(logic.current)
-		if rule == 2 and kinds.has(WallLogic.Kind.SQUARE) and kinds.has(WallLogic.Kind.ROUND):
+		if kinds.size() > 1:
+			# 이미 놓은 모양은 숨기고, 남은 것 중 첫 번째를 골라 둠
 			kind_row.visible = true
-			(_kind_btns[0] as Button).button_pressed = true
-			_pick_kind(WallLogic.Kind.SQUARE)
+			var first := -1
+			for k in WallLogic.KINDS.size():
+				var kind: int = WallLogic.KINDS[k]
+				var b: Button = _kind_btns[k]
+				b.visible = kinds.has(kind)
+				if b.visible and first < 0:
+					first = kind
+					b.button_pressed = true
+			_pick_kind(first)
 		else:
 			_place_kind = int(kinds[0])
-			var what := "말" if rule == 1 else _kind_name(_place_kind)
-			set_status("%s%s을 놓을 칸을 고르세요" % [who, what])
+			set_status("%s%s을 놓을 칸을 고르세요" % [who, _kind_name(_place_kind)])
 	else:
 		board.selectable = _movable(logic.current, false)
 		if board.selectable.is_empty():
@@ -316,7 +317,7 @@ func _begin_human() -> void:
 
 
 func _kind_name(kind: int) -> String:
-	return "네모 말" if kind == WallLogic.Kind.SQUARE else "동그라미 말"
+	return "%s 말" % KIND_NAMES[kind]
 
 
 func _pick_kind(kind: int) -> void:
@@ -395,12 +396,16 @@ func _after_placement() -> void:
 func _select_piece(pi: int) -> void:
 	board.selected = pi
 	board.targets = logic.destinations(pi, _break_mode)
-	if rule == 1:
-		set_status("어디로 갈까요? (말을 다시 누르면 제자리)")
-	elif logic.piece_kind[pi] == WallLogic.Kind.SQUARE:
-		set_status("네모 말: 곧게 1~2칸 (다시 누르면 제자리)")
-	else:
-		set_status("동그라미 말: 1칸+꺾어 1칸 (다시 누르면 제자리)")
+	match logic.piece_kind[pi]:
+		WallLogic.Kind.SQUARE:
+			set_status("네모 말: 곧게 1~2칸 (다시 누르면 제자리)")
+		WallLogic.Kind.TRI:
+			if logic.tri_locked[pi] == 1:
+				set_status("세모 말: 1칸 (집 안이라 벽 못 넘음)")
+			else:
+				set_status("세모 말: 1칸, 내 벽 통과 (다시 누르면 제자리)")
+		_:
+			set_status("동그라미 말: 1칸+꺾어 1칸 (다시 누르면 제자리)")
 
 
 func _human_move(pi: int, c: Vector2i) -> void:
@@ -446,14 +451,27 @@ func _on_edge_pressed(d: int) -> void:
 func _place_wall(d: int) -> void:
 	var cell := logic.piece_pos[logic.moved_piece]
 	var before := logic.scores()
+	var locked_before := logic.tri_locked.duplicate()
 	if not logic.place_wall(d):
 		return
 	board.mark_wall(cell, d)
 	var after := logic.scores()
+	# 이번 벽으로 집에 들어가 잠긴 세모의 주인들
+	var newly_locked: Array[int] = []
+	for i in logic.tri_locked.size():
+		if logic.tri_locked[i] == 1 and locked_before[i] == 0:
+			newly_locked.append(logic.piece_owner[i])
 	for lp in after.size():
 		var gained := int(after[lp]["area"]) - int(before[lp]["area"])
 		if gained > 0:
-			toast("%s 땅 %d칸 확보!" % [subject(_id(lp)), gained])
+			var msg := "%s 땅 %d칸 확보!" % [subject(_id(lp)), gained]
+			if newly_locked.has(lp):
+				msg += " 이제 세모는 벽을 못 넘어요"
+				newly_locked.erase(lp)
+			toast(msg)
+	for lp in newly_locked:
+		var who := player_name(_id(lp))
+		toast("%s 세모는 이제 벽을 못 넘어요" % ("내" if who == "나" else who))
 	for lp in logic.skipped:
 		toast("%s 움직일 수 없어 차례를 넘겨요" % subject(_id(lp)))
 	_next_turn()

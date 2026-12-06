@@ -22,6 +22,12 @@ extends RefCounted
 ##       - 저주로 사신이 와서 쓰러뜨린 영웅과 포탑에 갇힌 영웅은 유령이 안 생김(부활 못 함) – 사용자 결정 (2026-11-24)
 ##       - 천사는 쓰러지면 유령 대신 십자가가 생기고, 성직자가 희생해 십자가 자리에서 부활시킴(아래 성직자) – 사용자 결정 (2026-11-25). 겹치는 자리에서 유령이 생겨야 하면 가장 가까운 빈칸에
 ##       - 십자가 칸에는 아무도 못 멈춤(지나가기는 됨). 포탑에 갇혀 쓰러진 천사는 십자가가 안 생기고, 십자가가 있는 칸이 포탑이 되면(누구 포탑이든) 십자가가 사라짐. 그 밖에는 부활시킬 때까지 남음 – 사용자 결정 (2026-11-25)
+## 상태이상 (VER 45, 사용자 규칙표 2026-11-27): 기절 · 저주 · 봉인 · 조종
+##   기절 = 이동 · 능력 X (전사 주위 8칸에 있는 동안, 또는 로봇에게 밀려 1턴). 저주 = 사신 능력의 대상, 1턴 = 건 사신 편의 다음 차례가 끝날 때까지
+##   봉인 = 1턴 동안 능력 X(이동은 됨). 조종 = 천사에게 이동을 맡김
+##   안 걸림: 로봇 · 천사(그 모습의 닌자도), 배리어가 있는 영웅, 자기 편 치유의 샘에 선 영웅. 전사는 기절에만 안 걸림, 사신 · 흑기사는 저주에만 안 걸림
+##   배리어를 받으면 걸려 있던 상태이상이 모두 풀림
+##   치유의 샘 = 각 편 성 바로 앞 1칸. 자기 편 영웅(유령도)이 멈추면 상태이상이 풀리고, 서 있는 동안은 안 걸림 (상대 편 샘은 효과 없음)
 ##
 ## 영웅 (이동 → 능력)
 ##  기사   말을 타면 한 방향으로 2칸 이하, 말이 없으면 1칸 이하(가로 · 세로 일직선, 제자리도 됨) → 셋 중 하나: 움직인 방향의 다음 칸에 있는 적 공격(제자리면 없음 – 사용자 결정),
@@ -36,35 +42,38 @@ extends RefCounted
 ##         적 영웅이 지뢰 칸에 멈추면 데미지(목숨 1)
 ##  천사   상하좌우 한 방향으로 2칸 이하(영웅을 넘을 수 있음, 영웅이 있는 칸에도 내려앉을 수 있음, 성은 못 넘음). 벽에 막히고 지뢰에도 맞음 – 사용자 결정 (2026-11-25)
 ##         → 아군 유령 칸이면: 내 성 주위 5칸 중 한 칸에 그 영웅을 부활(성 주위 빈칸이 있을 때만 들어감, 들어가면 꼭 부활). 적군 유령 칸이면: 그 유령을 없앰
-##         → 아군 또는 적군 칸이면(로봇 · 건축가 · 닌자 X, 적 사신은 됨 – 사용자 결정 2026-11-25): 그 영웅을 조종해 그 상하좌우 적 한 명을 공격하고(적이 없거나 안 해도 됨), 천사는 이동 전 위치로 돌아감 – 사용자 결정 (2026-11-25)
-##         패시브: 쓰러지면 유령 대신 십자가가 생기고, 성직자의 희생으로 십자가 자리에서 부활할 수 있음. 무력과 저주에 걸리지 않음 – 사용자 결정 (2026-11-25)
+##         → 아군 또는 적군 칸이면(상태이상이 안 걸리는 영웅 X – VER 45): 그 영웅을 조종해 상하좌우 빈칸으로 한 칸 옮기고(안 해도 됨), 천사는 이동 전 위치로 돌아감
+##           옮기는 칸: 빈칸만, 벽에 막힘, 천사가 돌아갈 칸 X. 멈춘 칸의 지뢰 · 사신 · 포탑 · 기절 · 샘은 밀기와 같고, 옮겨진 아군은 아직 행동 안 했으면 행동할 수 있음 (내 기본값)
+##         패시브: 쓰러지면 유령 대신 십자가가 생기고, 성직자의 희생으로 십자가 자리에서 부활할 수 있음. 상태이상에 걸리지 않음 – 사용자 결정 (VER 45)
 ##  마법사 이동 없음 → 둘 중 하나: 아군 한 명 또는 아군 유령과 자리를 바꾼 뒤 주위 8칸의 적 한 명 능력 봉인, 또는 상하좌우 한 방향으로 3칸 파이어볼
-##         봉인(사용자 결정 2026-11-24): 1턴(상대의 다음 차례 한 번) 동안 이동만 됨(능력 · 벽 · 성 치기 · 닌자의 따라 하기 · 천사의 내려앉기와 부활 X, 패시브는 그대로).
-##         배리어는 상관없음. 봉인은 안 해도 됨. 이동이 없는 마법사가 봉인되면 아무것도 못 함
+##         봉인(사용자 결정 2026-11-24): 1턴(상대의 다음 차례 한 번) 동안 이동만 됨(능력 · 벽 · 성 치기 · 닌자의 따라 하기 X, 패시브는 그대로).
+##         상태이상이라 배리어 · 로봇 · 천사 · 샘에는 안 걸림 (VER 45). 봉인은 안 해도 됨. 이동이 없는 마법사가 봉인되면 아무것도 못 함
 ##         파이어볼은 관통하지 않음: 그 방향 3칸 안에서 처음 만나는 적(또는 상대 성)에 맞음. 적군의 벽(아군 벽은 지나감)과 모든 포탑에 막힘 – 사용자 결정 (2026-11-25)
 ##  성직자 가로 · 세로 1칸 → 셋 중 하나: 상하좌우 아군 한 명 또는 자기에게 배리어 (벽 상관없음),
 ##         또는 상하좌우 한 방향의 바로 옆 칸을 십자가로 때림: 적 · 상대 성 · 적 유령,
 ##         또는 내 성 주위 5칸에 있을 때 자신을 희생해(유령은 남음) 쓰러진 천사를 십자가 자리에서 부활 – 사용자 결정 (2026-11-25)
-##         배리어는 목숨을 하나 늘리고(공격 · 지뢰를 한 번 막고 깨짐), 깨질 때까지 유지. 한 편에 하나뿐이라 다른 영웅에게 주면 있던 배리어는 사라짐. 저주를 풀어 주고, 배리어가 있는 동안 저주의 대상이 안 됨 – 사용자 결정 (2026-11-24)
+##         배리어는 목숨을 하나 늘리고(공격 · 지뢰를 한 번 막고 깨짐), 깨질 때까지 유지. 한 편에 하나뿐이라 다른 영웅에게 주면 있던 배리어는 사라짐. 상태이상을 모두 풀어 주고, 배리어가 있는 동안 상태이상의 대상이 안 됨 – 사용자 결정 (VER 45)
 ##         사신의 자동 공격은 배리어가 있는 동안 아예 안 통하고 배리어도 안 깨짐. 포탑은 배리어를 뚫고 공격함 – 사용자 결정 (2026-11-24)
-##  로봇   가로 · 세로로 막힐 때까지의 아무 칸 → 셋 중 하나: 움직인 방향의 다음 칸에 있는 적 한 명을 한 칸 뒤(로봇 반대편)로 밀면서 1턴 스턴(제자리면 없음. 자리가 없으면 안 밀리지만 스턴은 걸림. 스턴 = 그 편의 다음 차례에 이동도 능력도 못 씀, 아군은 못 밂 – 사용자 결정 2026-11-25), 또는 상하좌우로 한 칸 띄워진 영웅 한 명(적 · 아군, 제자리도 됨)을 자기 쪽으로 한 칸 끌어당김(스턴 X) – 사용자 결정 (2026-11-25), 또는 상하좌우의 벽이나 포탑 하나를 부숨(누구 것이든)
-##         공격 · 무력 · 저주 · 조종(천사의 내려앉기)의 대상이 안 됨. 밀기 · 스턴 · 자리 바꾸기 · 데려오기 · 봉인 · 배리어는 통함 – 사용자 결정 (2026-11-24). 멈춘 칸의 지뢰(누구 것이든)를 없앰
+##  로봇   가로 · 세로로 막힐 때까지의 아무 칸 → 셋 중 하나: 움직인 방향의 다음 칸에 있는 적 한 명을 한 칸 뒤(로봇 반대편)로 밀면서 1턴 기절(제자리면 없음. 자리가 없으면 안 밀리지만 기절은 걸림. 1턴 = 그 편의 다음 차례에 이동도 능력도 못 씀, 아군은 못 밂 – 사용자 결정 2026-11-25), 또는 상하좌우로 한 칸 띄워진 영웅 한 명(적 · 아군, 제자리도 됨)을 자기 쪽으로 한 칸 끌어당김(기절 X) – 사용자 결정 (2026-11-25), 또는 상하좌우의 벽이나 포탑 하나를 부숨(누구 것이든)
+##         기절이 안 걸리는 적(전사 · 배리어 · 로봇 · 천사 · 밀려서 선 칸이 그 편 샘)은 밀리기만 함. 그런 적이 자리도 없으면 못 고름 (내 기본값)
+##         공격과 상태이상의 대상이 안 됨. 밀기 · 자리 바꾸기 · 데려오기 · 배리어는 통함 – 사용자 결정 (VER 45). 멈춘 칸의 지뢰(누구 것이든)를 없앰
 ##  전사   가로 · 세로 1칸 → 둘 중 하나: 상하좌우의 적 한 명 공격, 또는 1칸 전진(적진 쪽)
-##         패시브: 주위 8칸의 적은 무력(이동 · 능력 불가). 멈추는 순간 바로 무력해져서 이동한 뒤의 능력도 못 씀.
-##         전사끼리(전사 모습 닌자 포함)는 서로 안 통함 – 사용자 결정
+##         패시브: 주위 8칸의 적은 기절(이동 · 능력 불가). 그 8칸에 있는 동안이고 벗어나면 바로 풀림. 멈추는 순간 바로 기절해서 이동한 뒤의 능력도 못 씀.
+##         전사(전사 모습 닌자 포함)는 기절에 안 걸림 (로봇의 기절도 – VER 45) – 사용자 결정
 ##  닌자   성을 공격할 수 없음. 가로 · 세로로 막힐 때까지의 아무 칸(능력 없음 – 사용자 결정 2026-11-24) 또는, 이동하지 않고 그 자리에서 앞 또는 뒤 세로줄에서 처음 만나는 영웅(적 · 아군, 모두)을 골라 그 영웅의
 ##         이동과 능력을 따라 해서 씀 – 사용자 결정. 상대 사신과 상대 닌자는 따라 할 수 없음
-##         따라 한 모습은 다음 내 차례가 시작될 때까지 유지되고(특성도: 로봇 = 공격 · 무력 · 저주 · 조종이 안 통함, 사신 = 자동 공격 · 벽 통과,
-##         기사 = 따라 한 기사의 말, 전사 = 주위 8칸 무력), 그때 닌자로 돌아옴 – 사용자 결정
-##  사신   가로 · 세로 1칸 이하 → 둘 중 하나: 상하좌우 한 방향으로 2칸 안에서 처음 만나는 적에게 저주(배리어가 있거나 사신 · 천사면 못 걺, 적군의 벽과 모든 포탑에 막힘 – 사용자 결정 2026-11-25),
+##         따라 한 모습은 다음 내 차례가 시작될 때까지 유지되고(특성도: 로봇 = 공격 · 상태이상이 안 통함, 천사 = 상태이상이 안 통함, 사신 = 자동 공격 · 벽 통과,
+##         기사 = 따라 한 기사의 말, 전사 = 주위 8칸 기절), 그때 닌자로 돌아옴 – 사용자 결정
+##  사신   가로 · 세로 1칸 이하 → 둘 중 하나: 상하좌우 한 방향으로 2칸 안에서 처음 만나는 적에게 저주(상태이상이 안 걸리는 적 · 사신이면 못 걺, 적군의 벽과 모든 포탑에 막힘 – 사용자 결정 2026-11-25),
 ##         또는 저주가 걸린 적(적 유령)의 자리로 이동하며 그 적은 흔적도 없이 사라짐 (거리 상관없음, 유령도 안 남음)
 ##         저주는 적 유령에게도 걸 수 있고(먼저 만난 것 하나, 적 유령이 저주를 막음), 저주에 걸린 영웅이 쓰러져 유령이 되면 저주가 남음 – 사용자 결정 (2026-11-25)
 ##         저주를 걸 때 이미 걸려 있던 저주(그 편이 건 것 모두, 유령의 것도)는 풀림 – 사용자 결정 (2026-11-25). 말 탄 기사에게 걸어 흑기사로 변신하게 해도 풀림
-##         저주는 배리어를 받으면 풀리고, 사신(사신 모습 닌자)이 쓰러지면 적에게 걸린 모든 저주가 사라짐
+##         저주는 배리어를 받거나 샘에 가면 풀리고, 사신(사신 모습 닌자)이 쓰러지면 적에게 걸린 모든 저주가 사라짐
+##         저주는 1턴(VER 45): 건 편의 다음 차례가 끝나면 풀림. 그 차례에 사신이 잡으러 갈 수 있음 (규칙표의 '1턴동안 사신 능력의 타겟'을 이렇게 읽음)
 ##         패시브: 주위 대각선 4칸에 적이 있으면 누구의 차례든 자동으로 공격함(행동을 안 씀, 배리어가 있는 적은 안 맞고 말을 탄 기사는 흑기사로 변신): 사신이나 적이 멈춰서
 ##         대각선에 놓일 때, 그리고 차례가 바뀔 때마다. 지나가기만 하면 X. 성은 자동으로 공격하지 않음 – 사용자 결정
 ##         이동은 벽을 통과함(누구의 벽이든, 포탑 칸에는 못 섬). 적 닌자가 따라 할 수 없음.
-##         저주에는 안 걸림. 무력 · 밀기 · 봉인은 다른 영웅처럼 통함(무력 · 스턴이어도 자동 공격은 함) – 사용자 결정 (2026-11-24)
+##         저주에는 안 걸림. 기절 · 밀기 · 봉인은 다른 영웅처럼 통함(기절해도 자동 공격은 함) – 사용자 결정 (2026-11-24)
 ##  건축가 상하좌우 · 대각선 한 방향으로 막힐 때까지의 아무 칸(제자리도 됨 – 사용자 결정) → 자기 칸 네 변 중 하나에 벽. 성을 공격할 수 없음 – 사용자 결정 (2026-11-25). 벽은 누구의 이동이든(사신은 통과) 막고, 적군의 공격(성 공격 · 십자가 · 파이어볼 · 저주도)을 막음. 아군의 공격은 지나감
 ##         대각선 공격(사신의 자동 공격, 포탑, 흑기사의 대각선 칸)은 못 막음 – 사용자 결정 (2026-11-25). 벽은 로봇만 부술 수 있음(건축가도 못 허묾) – 사용자 결정 (2026-11-24). 벽의 주인(세운 편)은 색으로만 보임
 ##         칸의 네 변이 모두 세운 편의 벽이 되면(한 칸짜리 집) 그 칸에 그 편의 포탑이 생김. 적군 벽이 섞이면 안 생김 – 사용자 결정 (2026-11-25)
@@ -82,11 +91,11 @@ extends RefCounted
 ## 규칙 설명에 없어서 정한 부분 (사용자에게 알림)
 ##  - 밀기: 밀려나는 길(밀리는 영웅과 뒤 칸 사이)에 벽이 있으면 안 밀림. 로봇과 영웅 사이의 벽은 상관없음. 벽과 영웅이 함께 있으면 무엇을 할지 고름(칸 + SIDE)
 ##  - 공격 = 능력 공격 · 지뢰 · 사신과 포탑의 자동 공격. 배리어가 먼저 막고, 그다음 말. 기사 모습 닌자도 말이 대신 죽고 흑기사로 변신함(따라 한 기사가 흑기사면 흑기사로). 천사 모습 닌자가 쓰러지면 유령이 남음
-##  - 파이어볼은 아군 · 로봇에 막힘. 유령은 파이어볼을 막지 않고, 저주는 적 유령에만 막힘(내 유령은 지나감). 부활하면 저주는 사라짐. 밀기 · 자리 바꾸기 · 봉인 · 배리어 · 무력 · 지뢰 놓기는 공격이 아니라 벽과 상관없음. 저주 걸린 적에게 가는 것은 벽과 상관없음
+##  - 파이어볼은 아군 · 로봇에 막힘. 유령은 파이어볼을 막지 않고, 저주는 적 유령에만 막힘(내 유령은 지나감). 부활하면 저주는 사라짐. 밀기 · 자리 바꾸기 · 봉인 · 배리어 · 기절 · 조종 · 지뢰 놓기는 공격이 아니라 벽과 상관없음. 저주 걸린 적에게 가는 것은 벽과 상관없음
 ##  - 사신의 자동 공격: 이동 · 밀기 · 자리 바꾸기 · 데려오기 · 소환 · 부활 등 어떻게 멈췄든 똑같음 (천사가 영웅 칸에 내려앉는 것도 멈춘 것). 
 ##    두 사신이 서로의 대각선에 놓이면 동시에 공격함. 따라 한 모습이 사신인 닌자도 그 모습인 동안 똑같고, 모습이 바뀌는 순간에도 공격
-##  - 로봇의 끌어당기기: 사이 칸이 빈칸일 때만(유령 · 십자가 · 포탑 X). 끌려오는 길(영웅과 사이 칸)에 벽이 있으면 안 되고, 사이 칸과 로봇 사이의 벽은 상관없음. 멈춘 칸의 지뢰 · 사신 · 포탑 · 무력은 밀기와 똑같음
-##  - 로봇: 뒤 칸이 막힌 적(영웅 · 벽 · 판 끝 · 성 · 유령 · 십자가 · 포탑)은 밀리지 않고 스턴만. 이미 스턴된 적은 뒤 칸이 막혀 있으면 못 고름
+##  - 로봇의 끌어당기기: 사이 칸이 빈칸일 때만(유령 · 십자가 · 포탑 X). 끌려오는 길(영웅과 사이 칸)에 벽이 있으면 안 되고, 사이 칸과 로봇 사이의 벽은 상관없음. 멈춘 칸의 지뢰 · 사신 · 포탑 · 기절 · 샘은 밀기와 똑같음
+##  - 로봇: 뒤 칸이 막힌 적(영웅 · 벽 · 판 끝 · 성 · 유령 · 십자가 · 포탑)은 밀리지 않고 기절만. 이미 기절했거나 기절이 안 걸리는 적은 뒤 칸이 막혀 있으면 못 고름
 ##  - 기사가 아군을 옮기는 길에 벽이나 영웅이 있으면 못 옮김(사신도, 유령 칸은 지나갈 수만 있음). 옮긴 칸의 지뢰 · 사신 · 포탑에는 보통처럼 맞음. 로봇도 옮길 수 있음
 ##  - 건축가를 따라 한 닌자는 한 번만 행동함. 저주는 적 사신에 막힘. 사신 모습을 따라 한 닌자도 그 모습인 동안 저주에 안 걸림
 ##  - 지뢰 놓기는 상하좌우 빈칸에 한꺼번에(표시된 칸 아무 데나 누름). 천사가 영웅 칸에 내려앉는 것도 멈춘 것이라 그 칸의 적 지뢰에 맞음. 밀리거나 옮겨져서 멈춰도 터짐. 로봇은 멈춘 칸의 지뢰를 누구 것이든 없앰
@@ -95,12 +104,14 @@ extends RefCounted
 ##  - 부활 · 성 소환 칸에 적 지뢰가 있으면 그 칸은 고를 수 없음
 ##  - 십자가: 천사가 쓰러진 칸에 다른 영웅이나 유령이 있으면(내려앉다 쓰러짐 등) 가장 가까운 빈칸(적 지뢰 칸 제외)에 생김. 유령도 못 멈춤.
 ##    밀기 · 넘기기 · 지뢰 · 성 소환 · 부활 자리도 안 됨. 자리 바꾸기의 대상이 아님
-##  - 봉인된 천사는 유령 칸에 못 들어감. 천사 모습을 따라 한 닌자도 무력에 안 걸림
-##  - 닌자의 앞 줄 보기는 벽에 막히지 않음. 적 사신과 적 닌자는 따라 할 수 없고, 그 너머의 영웅도 못 고름. 따라 할 때 데려오기 · 지뢰 · 무력 · 배리어 · 부활은 닌자 편 기준
+##  - 천사 모습을 따라 한 닌자도 상태이상에 안 걸림
+##  - 닌자의 앞 줄 보기는 벽에 막히지 않음. 적 사신과 적 닌자는 따라 할 수 없고, 그 너머의 영웅도 못 고름. 따라 할 때 데려오기 · 지뢰 · 기절 · 배리어 · 부활은 닌자 편 기준
 ##  - 천사: 적 전사 주위 8칸의 영웅 칸에도 내려앉을 수 있음. 돌아오는 것도 멈춘 것이라 그 자리의 사신 · 포탑에 맞음.
-##    로봇 · 건축가 · 닌자(무엇을 따라 하든) 칸에는 못 내려앉음(넘어가기는 됨). 공격은 배리어에 막힘. 유령 칸에서는 부활만 함(성은 못 침)
-##  - 사신의 저주: 아군 · 로봇 · 성에 막힘(관통 X). 이미 저주 걸린 적 · 배리어가 있는 적에게는 못 걸고, 그 너머로도 못 걺. 시간 제한 없음
+##    상태이상이 안 걸리는 영웅(로봇 · 천사 · 배리어 · 자기 샘) 칸에는 못 내려앉음(넘어가기는 됨). 건축가 · 닌자는 됨 (VER 45). 유령 칸에서는 부활만 함(성은 못 침)
+##    내려앉은 칸에서는 조종만 함(공격 · 성 치기 X). 빈칸에 멈춰 상대 성에 붙으면 성은 칠 수 있음 (공통 규칙)
+##  - 사신의 저주: 아군 · 로봇 · 성에 막힘(관통 X). 이미 저주 걸린 적 · 상태이상이 안 걸리는 적에게는 못 걸고, 그 너머로도 못 걺. 자기 샘에 선 유령에게도 못 걺
 ##    저주 걸린 적이 로봇이나 천사 모습(닌자)이면 그동안은 X. 저주는 천사에 막힘(관통 X)
+##  - 치유의 샘: 판 칸 하나라 누구나 지나가고 멈출 수 있음(지뢰 · 포탑도 됨). 상대 편 샘에 선 영웅에게는 효과 없음
 ##  - 배리어: 한 편에 하나(성직자와 성직자 모습 닌자가 함께 씀). 이미 배리어가 있는 영웅에게는 또 못 줌
 ##  - 건축가의 대각선 걸음은 모서리를 돌아가는 두 길이 모두 벽으로 막혔을 때만 막힘
 ##  - 포탑: 유령이 있는 칸은 벽으로 둘러싸도 포탑이 안 됨(벽을 세운 그 순간에만 확인). 벽을 세운 건축가 자신만 빠져나옴.
@@ -155,10 +166,11 @@ var grid := PackedInt32Array()          # 칸별 영웅 번호 (-1 = 빈칸)
 var barrier := PackedByteArray()        # 1 = 배리어 있음 (깨지거나 다른 아군에게 줄 때까지, 한 편에 하나)
 var sealed := PackedByteArray()         # 1 = 능력이 봉인됨 (그 편의 다음 차례가 끝나면 풀림)
 var cursed_by := PackedInt32Array()     # 저주를 건 사신(또는 사신 모습 닌자)의 번호 (-1 = 없음)
+var cursed_at := PackedInt32Array()     # 저주를 건 차례 (건 편의 다음 차례가 끝나면 풀림)
 var horse := PackedByteArray()          # 1 = 말을 탄 기사 (기사 모습 닌자는 따라 한 기사의 말)
 var dark := PackedByteArray()           # 1 = 흑기사 (그 편의 차례가 한 번 끝날 때까지)
-var stunned := PackedByteArray()        # 1 = 로봇에게 스턴됨 (그 편의 다음 차례가 끝나면 풀림)
-var disabled_by := PackedInt32Array()   # 지금 무력하게 만들고 있는 전사 번호 (-1 = 멀쩡, 자리에서 바로 정해짐)
+var stunned := PackedByteArray()        # 1 = 로봇에게 밀려 기절함 (그 편의 다음 차례가 끝나면 풀림)
+var disabled_by := PackedInt32Array()   # 지금 기절시키고 있는 전사 번호 (-1 = 멀쩡, 자리에서 바로 정해짐)
 var mines := PackedByteArray()          # 0 없음, 1 = 플레이어 0 지뢰, 2 = 플레이어 1 지뢰
 var wall_v := PackedByteArray()         # (x,y) 와 (x+1,y) 사이 벽 (0 = 없음, 주인 + 1)
 var wall_h := PackedByteArray()         # (x,y) 와 (x,y+1) 사이 벽 (0 = 없음, 주인 + 1)
@@ -285,6 +297,9 @@ func setup(p_first: int = 0) -> void:
 	cursed_by = PackedInt32Array()
 	cursed_by.resize(n)
 	cursed_by.fill(-1)
+	cursed_at = PackedInt32Array()
+	cursed_at.resize(n)
+	cursed_at.fill(0)
 	ghosts = PackedInt32Array()
 	ghosts.resize(W * H)
 	ghosts.fill(-1)
@@ -336,6 +351,7 @@ func clone() -> HeroLogic:
 	c.dark = dark.duplicate()
 	c.stunned = stunned.duplicate()
 	c.cursed_by = cursed_by.duplicate()
+	c.cursed_at = cursed_at.duplicate()
 	c.mines = mines.duplicate()
 	c.turret = turret.duplicate()
 	c.wall_v = wall_v.duplicate()
@@ -462,7 +478,7 @@ func _seen_row(p: int) -> Array[Vector2i]:
 ## 판 상태 지문 (온라인 대전에서 두 폰의 계산이 같은지 확인용)
 func state_hash() -> int:
 	return hash([pos, lives, turn, current, used, acted, over, winner, ghost_pos,
-		barrier, disabled_by, sealed, horse, dark, stunned, cursed_by, mines, turret, wall_v, wall_h, ninja_form, collapses, cross])
+		barrier, disabled_by, sealed, horse, dark, stunned, cursed_by, cursed_at, mines, turret, wall_v, wall_h, ninja_form, collapses, cross])
 
 
 func random_formation(p: int, rng: RandomNumberGenerator) -> void:
@@ -612,9 +628,30 @@ func form_of(id: int) -> int:
 	return k
 
 
-## 공격 · 무력 · 저주 · 조종의 대상이 안 되는 영웅 (로봇, 로봇 모습의 닌자)
+## 공격받지 않는 영웅 (로봇, 로봇 모습의 닌자)
 func _immune(id: int) -> bool:
 	return form_of(id) == Kind.ROBOT
+
+
+## 치유의 샘: 그 편 성 바로 앞 1칸
+static func spring_cell(p: int) -> Vector2i:
+	return CASTLE[p] + FWD[p]
+
+
+## 영웅이 자기 편 치유의 샘에 서 있는지
+func on_spring(id: int) -> bool:
+	return pos[id] != NONE and pos[id] == spring_cell(owner_of(id))
+
+
+## 상태이상(기절 · 저주 · 봉인 · 조종)이 안 걸리는 영웅: 로봇 · 천사(그 모습의 닌자도), 배리어가 있는 영웅, 자기 편 샘에 선 영웅
+func status_proof(id: int) -> bool:
+	var f := form_of(id)
+	return f == Kind.ROBOT or f == Kind.ANGEL or barrier[id] != 0 or on_spring(id)
+
+
+## 기절이 안 걸리는 영웅: 상태이상이 안 걸리거나 전사(전사 모습 닌자)
+func stun_proof(id: int) -> bool:
+	return form_of(id) == Kind.WARRIOR or status_proof(id)
 
 
 ## 사신(사신 모습의 닌자)
@@ -728,10 +765,9 @@ func move_paths(id: int, k: int = -1, paths: bool = true) -> Dictionary:
 			for d in DIRS8:
 				_line(p, d, BIG, out, paths)
 		Kind.ANGEL:
-			# 상하좌우 한 방향으로 2칸 이하, 영웅을 넘을 수 있음 (벽 · 포탑에는 막힘). 영웅 칸에도 내려앉을 수 있음 (봉인되면 X)
-			# 유령 칸: 적 유령은 없애러, 아군 유령은 부활시키러 (부활할 성 주위 빈칸이 있을 때). 봉인되면 X
+			# 상하좌우 한 방향으로 2칸 이하, 영웅을 넘을 수 있음 (벽 · 포탑에는 막힘). 조종할 수 있는 영웅 칸에도 내려앉음
+			# 유령 칸: 적 유령은 없애러, 아군 유령은 부활시키러 (부활할 성 주위 빈칸이 있을 때). 천사는 봉인에 안 걸림
 			var room: bool = _home_room(id) > 0
-			var land: bool = sealed[id] == 0
 			var me := owner_of(id)
 			for d in DIRS4:
 				var path: Array = [p]
@@ -743,9 +779,9 @@ func move_paths(id: int, k: int = -1, paths: bool = true) -> Dictionary:
 					var o := at(n)
 					var g := ghost_at(n)
 					if g >= 0:
-						if sealed[id] == 0 and (room or owner_of(g) != me):
+						if room or owner_of(g) != me:
 							out[n] = path.duplicate() if paths else true
-					elif is_free(n) or (land and o >= 0 and o != id and can_land_on(o, id)):
+					elif is_free(n) or (o >= 0 and can_land_on(o, id)):
 						out[n] = path.duplicate() if paths else true
 		Kind.PRIEST, Kind.WARRIOR:
 			_bfs(p, 1, false, out, paths)
@@ -794,10 +830,9 @@ func _home_room(id: int) -> int:
 	return n
 
 
-## 천사(모습) id 가 영웅 o 의 칸에 내려앉을 수 있는지 (로봇 · 건축가 · 닌자 X)
+## 천사(모습) id 가 영웅 o 의 칸에 내려앉을 수 있는지: 조종(상태이상)이 걸리는 영웅만 (로봇 · 천사 · 배리어 · 자기 샘 X)
 func can_land_on(o: int, id: int) -> bool:
-	var k := kind_of(o)
-	return o != id and k != Kind.ROBOT and k != Kind.ARCHITECT and k != Kind.NINJA
+	return o >= 0 and o != id and not status_proof(o)
 
 
 func _path_of(parent: Dictionary, n: Vector2i) -> Array:
@@ -941,10 +976,10 @@ func _options_for(a: int, k: int, step: int) -> Dictionary:
 				if has_ghost(gid):
 					out[ghost_pos[gid]] = "warp"
 		Step.SEAL:
-			# 자리를 바꾼 뒤: 주위 8칸의 적 한 명의 능력을 봉인
+			# 자리를 바꾼 뒤: 주위 8칸의 적 한 명의 능력을 봉인 (상태이상이 안 걸리는 적 X)
 			for d in DIRS8:
 				var o := at(p + d)
-				if o >= 0 and owner_of(o) != me and sealed[o] == 0:
+				if o >= 0 and owner_of(o) != me and sealed[o] == 0 and not status_proof(o):
 					out[p + d] = "seal"
 			return out
 		Step.BARRIER:
@@ -993,8 +1028,11 @@ func _options_for(a: int, k: int, step: int) -> Dictionary:
 				elif has_ghost(e):
 					out[ghost_pos[e]] = "doom"
 		Step.LAND:
-			# 천사: 내려앉은 영웅의 상하좌우 적 한 명 공격(공격한 뒤 이동 전 자리로 돌아감), 또는 그냥 돌아감
-			_strike_targets(p, me, out)
+			# 천사: 내려앉은 영웅을 조종해 상하좌우 빈칸으로 한 칸 옮김(벽에 막힘, 천사가 돌아갈 칸 X), 또는 그냥 돌아감
+			for d in DIRS4:
+				var n: Vector2i = p + d
+				if n != act_from and is_free(n) and not has_wall(p, n):
+					out[n] = "steer"
 			out[act_from] = "return"
 			return out
 		Step.EXIT:
@@ -1040,7 +1078,8 @@ func _shot_stopped(c: Vector2i, n: Vector2i, me: int) -> bool:
 	return wall_owner(c, n) == 1 - me or turret_at(n) >= 0
 
 
-## 사신의 저주: 상하좌우로 2칸 안에서 처음 만나는 적이나 적 유령 (아군 · 로봇 · 적 사신 · 성 · 적군의 벽 · 모든 포탑에 막힘. 이미 저주 걸린 적 · 배리어가 있는 적 · 사신은 못 고름)
+## 사신의 저주: 상하좌우로 2칸 안에서 처음 만나는 적이나 적 유령 (아군 · 로봇 · 적 사신 · 성 · 적군의 벽 · 모든 포탑에 막힘.
+## 이미 저주 걸린 적 · 상태이상이 안 걸리는 적 · 사신 · 흑기사, 자기 샘의 유령은 못 고름)
 func _curse_targets(p: Vector2i, me: int, out: Dictionary) -> void:
 	for f in DIRS4:
 		var c := p
@@ -1050,12 +1089,12 @@ func _curse_targets(p: Vector2i, me: int, out: Dictionary) -> void:
 				break
 			var o := at(n)
 			if o >= 0:
-				if _target(o, me) and cursed_by[o] < 0 and barrier[o] == 0 and dark[o] == 0 and not curse_proof(form_of(o)):
+				if _target(o, me) and cursed_by[o] < 0 and not status_proof(o) and dark[o] == 0 and not curse_proof(form_of(o)):
 					out[n] = "curse"
 				break
 			var g := ghost_of(n, 1 - me)
 			if g >= 0:
-				if cursed_by[g] < 0:
+				if cursed_by[g] < 0 and n != spring_cell(1 - me):
 					out[n] = "curse"   # 적 유령에게도 걸 수 있고, 적 유령이 저주를 막음
 				break
 			c = n
@@ -1130,7 +1169,8 @@ func carry_moves(a: int) -> Dictionary:
 	return out
 
 
-## 로봇이 밀어낼 수 있는 적(움직인 방향의 다음 칸)과 밀려날 칸 [[영웅, 칸]] (밀려나는 길의 벽에 막힘). 자리가 없는 적은 칸 = NONE (밀리지 않고 스턴만)
+## 로봇이 밀어낼 수 있는 적(움직인 방향의 다음 칸)과 밀려날 칸 [[영웅, 칸]] (밀려나는 길의 벽에 막힘). 자리가 없는 적은 칸 = NONE (밀리지 않고 기절만,
+## 이미 기절했거나 기절이 안 걸리는 적이면 못 고름)
 func push_moves(a: int) -> Array:
 	if act_dir == Vector2i.ZERO:
 		return []
@@ -1141,7 +1181,7 @@ func push_moves(a: int) -> Array:
 	var dest: Vector2i = n + act_dir
 	if is_free(dest) and not has_wall(n, dest):
 		return [[o, dest]]
-	return [[o, NONE]] if stunned[o] == 0 else []
+	return [[o, NONE]] if stunned[o] == 0 and not stun_proof(o) else []
 
 
 ## 로봇이 끌어당길 수 있는 영웅(상하좌우로 한 칸 띄워진 적 · 아군)과 끌려올 칸 [[영웅, 칸], …] (사이 칸이 빈칸이고 끌려오는 길에 벽이 없을 때)
@@ -1254,6 +1294,7 @@ func choose(c: Vector2i) -> Array:
 			var gfrom: Vector2i = ghost_pos[a]
 			_set_ghost(a, c)
 			_log({"t": "ghost_move", "id": a, "from": gfrom, "to": c, "path": [gfrom, c]})
+			_ghost_spring(a)
 			_done()
 		Step.REVIVE:
 			if mark == "rise":
@@ -1296,9 +1337,7 @@ func choose(c: Vector2i) -> Array:
 					_log({"t": "barrier_off", "ids": old})
 				barrier[b2] = 1
 				_log({"t": "barrier", "id": b2, "by": a})
-				if cursed_by[b2] >= 0:
-					cursed_by[b2] = -1
-					_log({"t": "uncurse", "ids": [b2]})
+				_cure(b2, "barrier")   # 배리어는 상태이상을 모두 풀어 줌
 			_done()
 		Step.PUSH:
 			if mark == "turret" or mark == "break":
@@ -1309,7 +1348,7 @@ func choose(c: Vector2i) -> Array:
 				_do_push(a, c)
 			_done()
 		Step.WARRIOR:
-			# 공격 또는 1칸 전진 (주위 8칸 무력은 패시브)
+			# 공격 또는 1칸 전진 (주위 8칸 기절은 패시브)
 			if mark == "advance":
 				var start: Vector2i = pos[a]
 				_relocate(a, c)
@@ -1329,9 +1368,9 @@ func choose(c: Vector2i) -> Array:
 		Step.WALL:
 			_build_wall(a, c)
 		Step.LAND:
-			if mark != "return":
-				_strike(a, c, mark)
-			if not over:
+			if mark == "steer":
+				_steer(a, c)
+			if not over and alive(a):
 				_go_back(a)
 			_done()
 		Step.EXIT:
@@ -1428,7 +1467,18 @@ func _go_back(a: int) -> void:
 	_arrive(a)
 
 
-## 천사: 내려앉은 영웅의 상하좌우를 공격하거나 그냥 돌아가는 단계 (꼭 돌아가야 함)
+## 천사: 내려앉은 칸의 영웅을 조종해 상하좌우 빈칸 c 로 한 칸 옮김 (멈춘 칸의 지뢰 · 사신 · 포탑 · 기절 · 샘은 밀기와 같음)
+func _steer(a: int, c: Vector2i) -> void:
+	var from: Vector2i = pos[a]
+	var b := at(from)
+	if b < 0 or b == a:
+		return
+	_relocate(b, c)
+	_log({"t": "steer", "id": b, "from": from, "to": c, "by": a})
+	_arrive(b)
+
+
+## 천사: 내려앉은 영웅을 조종해 옮기거나 그냥 돌아가는 단계 (꼭 돌아가야 함)
 func _land_step() -> void:
 	act_step = Step.LAND
 	act_optional = false
@@ -1450,6 +1500,7 @@ func _curse(a: int, v: int) -> void:
 		_darken(v)
 		return
 	cursed_by[v] = a
+	cursed_at[v] = turn   # 1턴: 건 편의 다음 차례가 끝나면 풀림
 	_log({"t": "cursed", "id": v, "cell": c})
 
 
@@ -1465,8 +1516,17 @@ func _doom(a: int, v: int) -> void:
 	_arrive(a)
 
 
-## 차례 시작: 그 사람의 닌자는 닌자로 돌아오고, 사신은 대각선의 적을 공격. 그 뒤에 방금 차례가 끝난 사람의 봉인 · 스턴이 풀림
+## 차례 시작: 그 사람의 닌자는 닌자로 돌아오고, 사신은 대각선의 적을 공격. 그 뒤에 방금 차례가 끝난 사람의 봉인 · 기절이 풀리고,
+## 상대가 두 차례 전에 건 저주(상대의 다음 차례가 방금 끝남)도 풀림
 func _turn_start(p: int) -> void:
+	var faded_curse: Array = []
+	for k in KINDS:
+		var e := p * KINDS + k   # 유령에게 걸린 것도
+		if cursed_by[e] >= 0 and turn - cursed_at[e] >= 3:
+			cursed_by[e] = -1
+			faded_curse.append(e)
+	if not faded_curse.is_empty():
+		_log({"t": "curse_off", "ids": faded_curse})
 	if ninja_form[p] >= 0:
 		ninja_form[p] = -1
 		var nid := p * KINDS + Kind.NINJA
@@ -1711,7 +1771,7 @@ func _lay_mines(a: int) -> void:
 	_log({"t": "mine", "cells": cells, "off": off, "p": me, "by": a})
 
 
-## 로봇: 고른 적 한 명(칸 c)을 한 칸 뒤로 밀면서 스턴, 밀 자리가 없으면 스턴만
+## 로봇: 고른 적 한 명(칸 c)을 한 칸 뒤로 밀면서 기절, 밀 자리가 없으면 기절만 (기절이 안 걸리는 적은 밀리기만)
 func _do_push(a: int, c: Vector2i) -> void:
 	for m in push_moves(a):
 		var v: int = m[0]
@@ -1722,8 +1782,10 @@ func _do_push(a: int, c: Vector2i) -> void:
 			_relocate(v, dest)
 			_log({"t": "push", "id": v, "from": c, "to": dest, "by": a})
 			_arrive(v)
-		if alive(v):
-			stunned[v] = 1   # 1턴 스턴 (자리가 없어 안 밀려도)
+		if alive(v) and stun_proof(v):
+			_log({"t": "resist", "id": v, "cell": pos[v], "what": "stun"})
+		elif alive(v):
+			stunned[v] = 1   # 1턴 기절 (자리가 없어 안 밀려도)
 			_log({"t": "stun", "id": v, "by": a})
 		return
 
@@ -1741,7 +1803,7 @@ func _do_pull(a: int, c: Vector2i) -> void:
 
 
 ## 어떤 영웅이 새 칸에 멈췄을 때: 말 없는 기사가 내 성 주위면 말이 생김 → 적 지뢰 (로봇은 지뢰를 없앰)
-## → 사신(또는 사신 모습의 닌자)과 적이 대각선에 놓였으면 사신의 자동 공격 → 전사 주위 8칸이면 바로 무력
+## → 사신(또는 사신 모습의 닌자)과 적이 대각선에 놓였으면 사신의 자동 공격 → 포탑 → 자기 샘이면 상태이상이 풀림 → 전사 주위 8칸이면 바로 기절
 func _arrive(id: int) -> void:
 	var c: Vector2i = pos[id]
 	var i := _i(c)
@@ -1756,7 +1818,31 @@ func _arrive(id: int) -> void:
 		return
 	_reap_around(id)
 	_turrets_around(id)
+	if on_spring(id):
+		_cure(id, "spring")
 	_update_disabled()
+
+
+## 상태이상 풀기 (배리어를 받거나 자기 샘에 섬). 전사 옆 기절은 상태이상이 안 걸리게 되어 _update_disabled 가 풂
+func _cure(id: int, why: String) -> void:
+	var what: Array = []
+	if cursed_by[id] >= 0:
+		cursed_by[id] = -1
+		what.append("curse")
+	if sealed[id] != 0:
+		sealed[id] = 0
+		what.append("seal")
+	if stunned[id] != 0 or disabled_by[id] >= 0:
+		stunned[id] = 0
+		what.append("stun")
+	if not what.is_empty():
+		_log({"t": "cure", "id": id, "cell": pos[id] if alive(id) else ghost_pos[id], "what": what, "why": why})
+
+
+## 유령이 자기 편 샘에 멈추면 저주가 풀림
+func _ghost_spring(g: int) -> void:
+	if ghost_pos[g] != NONE and ghost_pos[g] == spring_cell(owner_of(g)):
+		_cure(g, "spring")
 
 
 ## 멈춘 칸의 적 지뢰에 맞음 (쓰러지면 false)
@@ -1776,6 +1862,7 @@ func _swap_ghost(a: int, c: Vector2i) -> void:
 	_set_ghost(g, from)
 	_relocate(a, c)
 	_log({"t": "warp", "id": a, "from": from, "to": c, "ghost": g})
+	_ghost_spring(g)
 	_arrive(a)
 
 
@@ -1836,7 +1923,7 @@ func _reap_landing(a: int) -> void:
 				return
 
 
-## 그 편의 사신과, 사신 모습을 따라 한 닌자 (사신에게는 무력이 안 통함)
+## 그 편의 사신과, 사신 모습을 따라 한 닌자
 func _reapers_of(p: int) -> Array[int]:
 	var out: Array[int] = []
 	var r := p * KINDS + Kind.REAPER
@@ -1908,7 +1995,8 @@ func _kill(id: int, cause: String, ghost: bool = true) -> void:
 	elif ghost:
 		_rise_ghost(id, c)
 		if has_ghost(id):
-			cursed_by[id] = curse   # 저주는 유령에게 남음
+			cursed_by[id] = curse   # 저주는 유령에게 남음 (자기 샘에 생기면 풀림)
+			_ghost_spring(id)
 
 
 ## 영웅이 판에서 빠짐 (상태도 모두 사라짐)
@@ -1968,17 +2056,12 @@ static func _in_aura(c: Vector2i, auras: Array[Vector2i]) -> bool:
 	return false
 
 
-## 저주가 안 통하는 모습: 사신 · 천사 (로봇은 공격의 대상도 아님)
+## 저주가 안 통하는 모습: 사신 · 천사 (그 밖의 상태이상 면역은 status_proof)
 static func curse_proof(k: int) -> bool:
 	return k == Kind.REAPER or k == Kind.ANGEL
 
 
-## 전사의 무력이 안 통하는 모습: 로봇 · 천사 · 전사(전사끼리는 서로 안 통함 – 사용자 결정)
-static func aura_proof(k: int) -> bool:
-	return k == Kind.ROBOT or k == Kind.WARRIOR or k == Kind.ANGEL
-
-
-## 전사의 패시브: 주위 8칸의 적은 무력 (자리에서 바로 정해짐). 새로 무력해지거나 풀린 영웅을 알림
+## 전사의 패시브: 주위 8칸의 적은 기절 (자리에서 바로 정해짐, 기절이 안 걸리는 영웅 X). 새로 기절하거나 풀린 영웅을 알림
 func _update_disabled() -> void:
 	var freed: Array = []
 	for p in 2:
@@ -1992,7 +2075,7 @@ func _update_disabled() -> void:
 		for k in KINDS:
 			var id := p * KINDS + k
 			var by := -1
-			if pos[id] != NONE and not foes.is_empty() and not aura_proof(form_of(id)):
+			if pos[id] != NONE and not foes.is_empty() and not stun_proof(id):
 				for f in foes:
 					if cheb(pos[id], pos[f]) == 1:
 						by = f
@@ -2011,7 +2094,7 @@ func _update_disabled() -> void:
 ## 다음 능력 단계 (능력은 안 써도 되므로 건너뛸 수 있음). 고를 게 없으면 끝
 func _next(step: int) -> void:
 	if over or not alive(act_hero) or step == Step.NONE or disabled_by[act_hero] >= 0 or sealed[act_hero] != 0:
-		_done()   # 전사 주위 8칸에 멈췄으면 바로 무력해져 능력을 못 씀 (사용자 결정). 봉인도 이동만 됨
+		_done()   # 전사 주위 8칸에 멈췄으면 바로 기절해 능력을 못 씀 (사용자 결정). 봉인도 이동만 됨
 		return
 	act_step = step
 	act_optional = true

@@ -32,6 +32,7 @@ func _init() -> void:
 	_test_summon()
 	_test_castle()
 	_test_collapse()
+	_test_status()
 	HeroLogic.set_rows(8)
 	_match(HeroAI.Level.NORMAL, HeroAI.Level.EASY, 4)
 	_match(HeroAI.Level.HARD, HeroAI.Level.NORMAL, 4)
@@ -726,8 +727,8 @@ func _test_angel() -> void:
 	_act(L, _id(0, K.ANGEL), [Vector2i(5, 5)])
 	_check(not L.has_ghost(_id(1, K.KNIGHT)) and L.has_ghost(_id(1, K.ARCHITECT)) and L.ghost_at(Vector2i(5, 5)) < 0 and L.pos[_id(0, K.ANGEL)] == Vector2i(5, 5),
 		"the angel removes the enemy ghost on its cell")
-	both.sealed[_id(0, K.ANGEL)] = 1
-	_check(not both.options_for(_id(0, K.ANGEL), K.ANGEL, ST.MOVE).has(Vector2i(5, 5)) and both.options_for(_id(0, K.ANGEL), K.ANGEL, ST.MOVE).has(Vector2i(5, 6)), "a sealed angel can't enter a ghost's cell")
+	both.sealed[_id(0, K.ANGEL)] = 1   # 천사는 봉인에 안 걸리므로 봉인 표시가 있어도 들어감
+	_check(both.status_proof(_id(0, K.ANGEL)) and both.options_for(_id(0, K.ANGEL), K.ANGEL, ST.MOVE).get(Vector2i(5, 5)) == "exorcise", "the angel can't be sealed")
 	L = _board([[0, K.ANGEL, Vector2i(5, 7)], [1, K.KNIGHT, Vector2i(5, 5)], [1, K.WARRIOR, Vector2i(4, 4)], [1, K.SOLDIER, Vector2i(0, 0)]])
 	L._kill(_id(1, K.KNIGHT), "attack")
 	_check(L.options_for(_id(0, K.ANGEL), K.ANGEL, ST.MOVE).get(Vector2i(5, 5)) == "exorcise", "beside an enemy warrior it can")
@@ -747,48 +748,60 @@ func _test_angel() -> void:
 	_act(L, _id(0, K.ANGEL), [Vector2i(5, 5)])
 	_check(not L.alive(_id(0, K.ANGEL)) and L.ghost_at(Vector2i(5, 5)) == _id(1, K.KNIGHT) and not L.has_ghost(_id(0, K.ANGEL)),
 		"cut down on arrival: the ghost stays, the angel leaves none")
-	# 적 칸에 내려앉으면 그 적이 아니라 그 적의 상하좌우 적 한 명을 공격하고, 천사는 이동 전 자리로 돌아감 (로봇 칸은 X)
-	var set_up := [[0, K.ANGEL, Vector2i(5, 7)], [1, K.KNIGHT, Vector2i(5, 5)], [1, K.ROBOT, Vector2i(6, 6)], [1, K.PRIEST, Vector2i(5, 4)],
-		[1, K.MAGICIAN, Vector2i(6, 4)], [1, K.SOLDIER, Vector2i(0, 0)]]
+	# 영웅 칸에 내려앉으면 그 영웅을 조종해 상하좌우 빈칸으로 한 칸 옮기고(안 해도 됨), 천사는 이동 전 자리로 돌아감 (공격은 없음)
+	var set_up := [[0, K.ANGEL, Vector2i(5, 7)], [1, K.SOLDIER, Vector2i(5, 5)], [1, K.ROBOT, Vector2i(6, 6)], [1, K.PRIEST, Vector2i(5, 4)],
+		[1, K.MAGICIAN, Vector2i(6, 4)], [1, K.KNIGHT, Vector2i(0, 0)]]
 	L = _board(set_up)
 	t = L.options_for(_id(0, K.ANGEL), K.ANGEL, ST.MOVE)
 	_check(t.get(Vector2i(5, 5)) == "land" and not t.has(Vector2i(6, 6)), "angel can land on an enemy, not on the robot")
 	_act(L, _id(0, K.ANGEL), [Vector2i(5, 5)])
 	t = L.step_options()
-	_check(L.act_step == ST.LAND and not L.act_optional and t.get(Vector2i(5, 4)) == "attack" and not t.has(Vector2i(5, 5))
-		and not t.has(Vector2i(6, 4)) and t.get(Vector2i(5, 7)) == "return" and not t.has(Vector2i(4, 10)) and t.size() == 2, "attack an enemy next to it, or just go back")
-	_check(L.at(Vector2i(5, 5)) == _id(1, K.KNIGHT) and L.alive(_id(1, K.KNIGHT)), "the hero it lands on isn't hurt")
-	L.choose(Vector2i(5, 4))
-	_check(not L.alive(_id(1, K.PRIEST)) and L.pos[_id(0, K.ANGEL)] == Vector2i(5, 7) and L.at(Vector2i(5, 7)) == _id(0, K.ANGEL) and L.at(Vector2i(5, 5)) == _id(1, K.KNIGHT)
-		and L.act_hero < 0, "enemy falls, the angel is back where it started")
+	_check(L.act_step == ST.LAND and not L.act_optional and t == {Vector2i(4, 5): "steer", Vector2i(6, 5): "steer", Vector2i(5, 6): "steer", Vector2i(5, 7): "return"},
+		"move it one cell onto a free side cell, or just go back; no attack")
+	_check(L.at(Vector2i(5, 5)) == _id(1, K.SOLDIER) and L.alive(_id(1, K.SOLDIER)), "the hero it lands on isn't hurt")
+	var ev := L.choose(Vector2i(4, 5))
+	var steered := false
+	for e in ev:
+		steered = steered or (e["t"] == "steer" and int(e["id"]) == _id(1, K.SOLDIER))
+	_check(steered and L.pos[_id(1, K.SOLDIER)] == Vector2i(4, 5) and L.at(Vector2i(4, 5)) == _id(1, K.SOLDIER) and L.at(Vector2i(5, 5)) < 0
+		and L.pos[_id(0, K.ANGEL)] == Vector2i(5, 7) and L.at(Vector2i(5, 7)) == _id(0, K.ANGEL) and L.alive(_id(1, K.PRIEST)) and L.act_hero < 0,
+		"the enemy is moved, the angel is back where it started")
+	# 상태이상이 안 걸리는 영웅(배리어 · 자기 샘 · 천사) 칸에는 못 내려앉음. 건축가 · 닌자는 됨
 	L = _board(set_up)
-	L.barrier[_id(1, K.PRIEST)] = 1
-	_act(L, _id(0, K.ANGEL), [Vector2i(5, 5), Vector2i(5, 4)])
-	_check(L.act_hero < 0 and L.alive(_id(1, K.PRIEST)) and L.barrier[_id(1, K.PRIEST)] == 0, "a barrier blocks the angel's attack")
-	# 아군 칸에 내려앉아도 똑같음 (아군은 그대로). 공격할 적이 없으면 그냥 돌아감
-	L = _board([[0, K.ANGEL, Vector2i(5, 5)], [0, K.WARRIOR, Vector2i(5, 3)], [1, K.SOLDIER, Vector2i(6, 3)], [1, K.PRIEST, Vector2i(9, 0)]])
-	_act(L, _id(0, K.ANGEL), [Vector2i(5, 3), Vector2i(6, 3)])
-	_check(not L.alive(_id(1, K.SOLDIER)) and L.pos[_id(0, K.WARRIOR)] == Vector2i(5, 3) and L.at(Vector2i(5, 3)) == _id(0, K.WARRIOR) and L.pos[_id(0, K.ANGEL)] == Vector2i(5, 5),
-		"landing on an ally: attack next to it, the ally stays")
+	L.barrier[_id(1, K.SOLDIER)] = 1
+	_check(not L.options_for(_id(0, K.ANGEL), K.ANGEL, ST.MOVE).has(Vector2i(5, 5)), "not on a hero with a barrier")
+	L = _board([[0, K.ANGEL, Vector2i(5, 3)], [1, K.SOLDIER, Vector2i(5, 1)], [1, K.ANGEL, Vector2i(7, 3)], [1, K.ARCHITECT, Vector2i(3, 3)], [1, K.NINJA, Vector2i(5, 5)]])
+	t = L.options_for(_id(0, K.ANGEL), K.ANGEL, ST.MOVE)
+	_check(not t.has(Vector2i(5, 1)) and not t.has(Vector2i(7, 3)) and t.get(Vector2i(3, 3)) == "land" and t.get(Vector2i(5, 5)) == "land",
+		"not on an enemy on its own spring or the enemy angel; architects and ninjas are fine")
+	L = _board([[0, K.ANGEL, Vector2i(5, 7)], [0, K.SOLDIER, Vector2i(5, 9)], [1, K.PRIEST, Vector2i(0, 0)]])
+	_check(not L.options_for(_id(0, K.ANGEL), K.ANGEL, ST.MOVE).has(Vector2i(5, 9)), "nor on an ally on my own spring")
+	# 옮긴 칸에 멈춘 것: 내 지뢰에 맞음. 벽에 막히고, 천사가 돌아갈 칸으로는 못 옮김
+	L = _board([[0, K.ANGEL, Vector2i(5, 6)], [1, K.SOLDIER, Vector2i(5, 5)], [1, K.PRIEST, Vector2i(0, 0)]])
+	L.mines[L._i(Vector2i(6, 5))] = 1
+	L._set_wall(Vector2i(5, 5), Vector2i(4, 5), 1)
+	_act(L, _id(0, K.ANGEL), [Vector2i(5, 5)])
+	_check(L.step_options() == {Vector2i(6, 5): "steer", Vector2i(5, 4): "steer", Vector2i(5, 6): "return"}, "walls stop it, not onto the angel's own cell")
+	L.choose(Vector2i(6, 5))
+	_check(not L.alive(_id(1, K.SOLDIER)) and L.pos[_id(0, K.ANGEL)] == Vector2i(5, 6), "moved onto my mine: it falls")
+	# 그냥 돌아가도 됨
 	L = _board([[0, K.ANGEL, Vector2i(5, 5)], [0, K.SOLDIER, Vector2i(5, 3)], [1, K.PRIEST, Vector2i(9, 0)]])
-	_act(L, _id(0, K.ANGEL), [Vector2i(5, 3)])
-	_check(L.act_step == ST.LAND and L.step_options() == {Vector2i(5, 5): "return"}, "nothing to attack → still can land, and goes back")
-	L.choose(Vector2i(5, 5))
-	_check(L.pos[_id(0, K.ANGEL)] == Vector2i(5, 5) and L.act_hero < 0, "went back")
-	# 성 주위에 빈칸이 없어도 내려앉을 수 있음
+	_act(L, _id(0, K.ANGEL), [Vector2i(5, 3), Vector2i(5, 5)])
+	_check(L.pos[_id(0, K.ANGEL)] == Vector2i(5, 5) and L.pos[_id(0, K.SOLDIER)] == Vector2i(5, 3) and L.act_hero < 0, "went back, nothing moved")
+	# 성 주위에 빈칸이 없어도 내려앉을 수 있고, 성 옆 영웅 칸에서도 성은 못 침
 	var full := [[0, K.ANGEL, Vector2i(5, 3)], [0, K.WARRIOR, Vector2i(5, 1)], [0, K.SOLDIER, Vector2i(5, 9)], [0, K.KNIGHT, Vector2i(4, 10)],
 		[0, K.PRIEST, Vector2i(4, 9)], [0, K.MAGICIAN, Vector2i(6, 9)], [0, K.ROBOT, Vector2i(6, 10)], [1, K.SOLDIER, Vector2i(0, 0)]]
 	L = _board(full)
 	_check(L.options_for(_id(0, K.ANGEL), K.ANGEL, ST.MOVE).get(Vector2i(5, 1)) == "land", "no free cell around the castle is needed")
-	_act(L, _id(0, K.ANGEL), [Vector2i(5, 1), Vector2i(5, 0)])
-	_check(L.lives[1] == 2 and L.pos[_id(0, K.ANGEL)] == Vector2i(5, 3) and L.act_hero < 0, "hits the castle and goes back")
+	_act(L, _id(0, K.ANGEL), [Vector2i(5, 1)])
+	_check(not L.step_options().has(Vector2i(5, 0)) and L.step_options().get(Vector2i(4, 1)) == "steer", "landed: no castle hit, only moving the hero")
 	# 돌아온 자리가 적 사신의 대각선이면 맞음(배리어가 내려앉은 칸의 지뢰에 깨진 뒤). 자리에 있던 배리어가 막아 주던 것
 	L = _board([[0, K.ANGEL, Vector2i(5, 5)], [0, K.SOLDIER, Vector2i(9, 9)], [1, K.REAPER, Vector2i(6, 6)], [1, K.KNIGHT, Vector2i(5, 3)]])
 	L.barrier[_id(0, K.ANGEL)] = 1
 	L.mines[L._i(Vector2i(5, 3))] = 2
 	_act(L, _id(0, K.ANGEL), [Vector2i(5, 3), Vector2i(5, 5)])
 	_check(not L.alive(_id(0, K.ANGEL)) and L.cross_cell(0) == Vector2i(5, 5), "going back is a stop too: the reaper cuts it")
-	# 벽과 포탑에 막힘 (공격은 내 벽만 넘음)
+	# 벽과 포탑에 막힘
 	L = _board([[0, K.ANGEL, Vector2i(5, 5)], [1, K.SOLDIER, Vector2i(5, 3)], [1, K.PRIEST, Vector2i(5, 2)], [1, K.KNIGHT, Vector2i(9, 0)]])
 	L._set_wall(Vector2i(5, 5), Vector2i(5, 4), 1)
 	L._set_wall(Vector2i(5, 3), Vector2i(5, 2), 1)
@@ -798,22 +811,17 @@ func _test_angel() -> void:
 	L._set_wall(Vector2i(5, 4), Vector2i(5, 3), 0)
 	t = L.options_for(_id(0, K.ANGEL), K.ANGEL, ST.MOVE)
 	_check(t.has(Vector2i(5, 4)) and not t.has(Vector2i(5, 3)), "anyone's wall, on the second step too")
-	L._set_wall(Vector2i(5, 4), Vector2i(5, 3), -1)
-	_act(L, _id(0, K.ANGEL), [Vector2i(5, 3)])
-	_check(not L.step_options().has(Vector2i(5, 2)), "no attack over an enemy wall")
-	L._set_wall(Vector2i(5, 3), Vector2i(5, 2), 0)
-	_check(L.step_options().get(Vector2i(5, 2)) == "attack", "over mine it can")
 	L = _board([[0, K.ANGEL, Vector2i(5, 5)], [1, K.SOLDIER, Vector2i(0, 0)]])
 	L.turret[L._i(Vector2i(5, 4))] = 2
 	for d in HeroLogic.DIRS4:
 		L._set_wall(Vector2i(5, 4), Vector2i(5, 4) + d, 1)
 	t = L.options_for(_id(0, K.ANGEL), K.ANGEL, ST.MOVE)
 	_check(not t.has(Vector2i(5, 4)) and not t.has(Vector2i(5, 3)), "a turret stops it")
-	# 붙은 상대 성은 다른 영웅처럼 칠 수 있음
-	L = _board([[0, K.ANGEL, Vector2i(5, 3)], [1, K.SOLDIER, Vector2i(5, 1)]])
+	# 빈칸에 멈춰 상대 성에 붙으면 다른 영웅처럼 칠 수 있음 (그대로 남음)
+	L = _board([[0, K.ANGEL, Vector2i(5, 3)], [1, K.SOLDIER, Vector2i(0, 0)]])
 	_act(L, _id(0, K.ANGEL), [Vector2i(5, 1), Vector2i(5, 0)])
-	_check(L.lives[1] == 2 and L.pos[_id(0, K.ANGEL)] == Vector2i(5, 3), "landing next to the castle it can hit it, then goes back")
-	# 영웅 칸에 내려앉는 것도 멈춘 것: 적 사신의 대각선이면 공격받음, 적 전사 주위 8칸 영웅 칸엔 못 내려앉음(전사 자신의 칸은 됨)
+	_check(L.lives[1] == 2 and L.pos[_id(0, K.ANGEL)] == Vector2i(5, 1), "stopping next to the castle it can hit it, and stays")
+	# 영웅 칸에 내려앉는 것도 멈춘 것: 적 사신의 대각선이면 공격받음. 적 전사 주위 8칸 영웅 칸에도 내려앉음
 	L = _board([[0, K.ANGEL, Vector2i(5, 6)], [0, K.SOLDIER, Vector2i(9, 9)], [1, K.KNIGHT, Vector2i(5, 4)], [1, K.REAPER, Vector2i(6, 3)]])
 	_act(L, _id(0, K.ANGEL), [Vector2i(5, 4)])
 	_check(not L.alive(_id(0, K.ANGEL)) and L.act_hero < 0 and L.at(Vector2i(5, 4)) == _id(1, K.KNIGHT) and not L.has_ghost(_id(0, K.ANGEL)), "the enemy reaper cuts an angel landing on its diagonal")
@@ -821,15 +829,15 @@ func _test_angel() -> void:
 	t = L.options_for(_id(0, K.ANGEL), K.ANGEL, ST.MOVE)
 	_check(t.get(Vector2i(5, 5)) == "land" and t.get(Vector2i(5, 4)) == "land", "it may land on heroes beside an enemy warrior too")
 	_act(L, _id(0, K.ANGEL), [Vector2i(5, 5)])
-	_check(L.act_step == ST.LAND and L.disabled_by[_id(0, K.ANGEL)] < 0 and L.step_options().get(Vector2i(5, 4)) == "attack", "not disabled: it can attack the warrior")
-	L.choose(Vector2i(5, 4))
-	_check(not L.alive(_id(1, K.WARRIOR)) and L.pos[_id(0, K.ANGEL)] == Vector2i(5, 6) and L.act_hero < 0, "then it goes back")
-	# 무력해진 아군 칸에 내려앉아 공격하고 복귀. 빈칸에 멈춰도 무력해지지 않음 (천사 모습 닌자도)
-	L = _board([[0, K.ANGEL, Vector2i(5, 7)], [0, K.KNIGHT, Vector2i(5, 5)], [1, K.WARRIOR, Vector2i(4, 4)], [1, K.PRIEST, Vector2i(6, 5)]])
-	_check(L.disabled_by[_id(0, K.KNIGHT)] == _id(1, K.WARRIOR) and L.options_for(_id(0, K.ANGEL), K.ANGEL, ST.MOVE).get(Vector2i(5, 5)) == "land", "on a disabled ally")
+	_check(L.act_step == ST.LAND and L.disabled_by[_id(0, K.ANGEL)] < 0 and L.step_options().get(Vector2i(4, 5)) == "steer", "not stunned: it can move the knight")
+	L.choose(Vector2i(4, 5))
+	_check(L.pos[_id(1, K.KNIGHT)] == Vector2i(4, 5) and L.pos[_id(0, K.ANGEL)] == Vector2i(5, 6) and L.act_hero < 0, "then it goes back")
+	# 기절한 아군을 전사 옆에서 빼내면 바로 풀려서 그 차례에 행동할 수 있음
+	L = _board([[0, K.ANGEL, Vector2i(5, 7)], [0, K.KNIGHT, Vector2i(5, 5)], [1, K.WARRIOR, Vector2i(4, 4)], [1, K.PRIEST, Vector2i(9, 0)]])
+	_check(L.disabled_by[_id(0, K.KNIGHT)] == _id(1, K.WARRIOR) and L.options_for(_id(0, K.ANGEL), K.ANGEL, ST.MOVE).get(Vector2i(5, 5)) == "land", "on a stunned ally")
 	_act(L, _id(0, K.ANGEL), [Vector2i(5, 5), Vector2i(6, 5)])
-	_check(not L.alive(_id(1, K.PRIEST)) and L.pos[_id(0, K.ANGEL)] == Vector2i(5, 7) and L.disabled_by[_id(0, K.ANGEL)] < 0 and L.disabled_by[_id(0, K.KNIGHT)] >= 0,
-		"attack from a disabled ally's cell, the ally stays disabled")
+	_check(L.pos[_id(0, K.KNIGHT)] == Vector2i(6, 5) and L.disabled_by[_id(0, K.KNIGHT)] < 0 and L.pos[_id(0, K.ANGEL)] == Vector2i(5, 7) and L.selectable().has(_id(0, K.KNIGHT)),
+		"moved out of the warrior's 8 cells: free, and it can still act this turn")
 	L = _board([[0, K.ANGEL, Vector2i(5, 7)], [0, K.KNIGHT, Vector2i(9, 9)], [1, K.WARRIOR, Vector2i(4, 4)], [1, K.PRIEST, Vector2i(6, 5)]])
 	_act(L, _id(0, K.ANGEL), [Vector2i(5, 5)])
 	_check(L.act_hero < 0 and L.disabled_by[_id(0, K.ANGEL)] < 0, "stopping on a free cell beside it doesn't disable")
@@ -1462,7 +1470,7 @@ func _test_stun() -> void:
 	_act(L, _id(0, K.ROBOT), [Vector2i(5, 5), Vector2i(5, 4)])
 	_check(L.pos[kn] == Vector2i(5, 3) and L.stunned[kn] == 1, "a stunned enemy with room can be pushed again")
 	# 자리가 없으면(영웅 · 벽 · 판 끝 · 성 · 유령 · 포탑) 밀리지 않지만 스턴은 걸림. 아군은 못 고름
-	for what in ["hero", "wall", "edge", "castle", "ghost", "turret"]:
+	for what in ["hero", "wall", "edge", "ghost", "turret"]:
 		L = _board([[0, K.ROBOT, Vector2i(5, 6)], [0, K.ANGEL, Vector2i(9, 9)], [1, K.KNIGHT, Vector2i(5, 4)], [1, K.SOLDIER, Vector2i(10, 3)], [1, K.PRIEST, Vector2i(0, 0)]])
 		var at_k := Vector2i(5, 4)
 		match what:
@@ -1472,8 +1480,6 @@ func _test_stun() -> void:
 				L._set_wall(Vector2i(5, 4), Vector2i(5, 3), 0)
 			"edge":
 				at_k = Vector2i(3, 0)
-			"castle":
-				at_k = Vector2i(5, 1)
 			"ghost":
 				L._relocate(_id(1, K.SOLDIER), Vector2i(5, 3))
 				L._kill(_id(1, K.SOLDIER), "attack")
@@ -1485,6 +1491,35 @@ func _test_stun() -> void:
 		_check(L.step_options().get(at_k) == "push", "an enemy with no room can be picked (%s)" % what)
 		L.choose(at_k)
 		_check(L.pos[kn] == at_k and L.stunned[kn] == 1 and L.act_hero < 0, "it stays and is stunned (%s)" % what)
+	# 성이 뒤를 막음 (아래로 밀기, 내 성 앞 칸은 내 샘이라 적에게는 효과 없음)
+	L = _board([[0, K.ROBOT, Vector2i(5, 6)], [1, K.KNIGHT, Vector2i(5, 9)], [1, K.PRIEST, Vector2i(0, 0)]])
+	_act(L, _id(0, K.ROBOT), [Vector2i(5, 8)])
+	_check(L.step_options().get(Vector2i(5, 9)) == "push", "an enemy with no room can be picked (castle)")
+	L.choose(Vector2i(5, 9))
+	_check(L.pos[kn] == Vector2i(5, 9) and L.stunned[kn] == 1, "it stays and is stunned (castle; the enemy's spring does nothing for it)")
+	# 자기 샘에 선 적: 자리가 없으면 못 고르고, 밀려서 샘을 벗어나면 기절
+	L = _board([[0, K.ROBOT, Vector2i(5, 4)], [1, K.KNIGHT, Vector2i(5, 1)], [1, K.PRIEST, Vector2i(0, 0)]])
+	_act(L, _id(0, K.ROBOT), [Vector2i(5, 2)])
+	_check(L.act_hero < 0 and L.stunned[kn] == 0, "an enemy on its own spring with no room can't be picked")
+	L = _board([[0, K.ROBOT, Vector2i(8, 1)], [1, K.KNIGHT, Vector2i(5, 1)], [1, K.PRIEST, Vector2i(0, 0)]])
+	_act(L, _id(0, K.ROBOT), [Vector2i(6, 1), Vector2i(5, 1)])
+	_check(L.pos[kn] == Vector2i(4, 1) and L.stunned[kn] == 1, "pushed off its spring, it is stunned")
+	# 기절이 안 걸리는 적 (전사 · 배리어 · 천사): 밀리기만 하고, 자리가 없으면 못 고름
+	for k in [K.WARRIOR, K.KNIGHT, K.ANGEL]:
+		var v := _id(1, k)
+		L = _board([[0, K.ROBOT, Vector2i(5, 7)], [1, k, Vector2i(5, 4)], [1, K.PRIEST, Vector2i(0, 0)]])
+		if k == K.KNIGHT:
+			L.barrier[v] = 1
+		var ev2 := _act(L, _id(0, K.ROBOT), [Vector2i(5, 5), Vector2i(5, 4)])
+		var resisted := false
+		for e in ev2:
+			resisted = resisted or e["t"] == "resist"
+		_check(L.pos[v] == Vector2i(5, 3) and L.stunned[v] == 0 and resisted and (k != K.KNIGHT or L.barrier[v] == 1), "%s is pushed but not stunned" % HeroLogic.NAMES[k])
+		L = _board([[0, K.ROBOT, Vector2i(5, 7)], [1, k, Vector2i(5, 4)], [1, K.PRIEST, Vector2i(5, 3)]])
+		if k == K.KNIGHT:
+			L.barrier[v] = 1
+		_act(L, _id(0, K.ROBOT), [Vector2i(5, 5)])
+		_check(L.act_hero < 0, "%s with no room can't be picked" % HeroLogic.NAMES[k])
 	L = _board([[0, K.ROBOT, Vector2i(5, 7)], [0, K.KNIGHT, Vector2i(5, 4)], [0, K.SOLDIER, Vector2i(5, 3)], [1, K.PRIEST, Vector2i(0, 0)]])
 	_act(L, _id(0, K.ROBOT), [Vector2i(5, 5)])
 	_check(L.act_hero < 0, "an ally with no room can't either")
@@ -1499,10 +1534,10 @@ func _test_stun() -> void:
 	_check(not L.alive(_id(1, K.SOLDIER)) and L.stunned[_id(1, K.SOLDIER)] == 0, "pushed onto a mine: it falls, no stun")
 	L = _board([[0, K.ROBOT, Vector2i(5, 7)], [1, K.ROBOT, Vector2i(5, 4)], [1, K.PRIEST, Vector2i(0, 0)]])
 	_act(L, _id(0, K.ROBOT), [Vector2i(5, 5), Vector2i(5, 4)])
-	_check(L.pos[_id(1, K.ROBOT)] == Vector2i(5, 3) and L.stunned[_id(1, K.ROBOT)] == 1, "a robot can be pushed and stunned")
+	_check(L.pos[_id(1, K.ROBOT)] == Vector2i(5, 3) and L.stunned[_id(1, K.ROBOT)] == 0, "a robot can be pushed, not stunned")
 	L = _board([[0, K.ROBOT, Vector2i(5, 7)], [1, K.ROBOT, Vector2i(5, 4)], [1, K.PRIEST, Vector2i(5, 3)]])
-	_act(L, _id(0, K.ROBOT), [Vector2i(5, 5), Vector2i(5, 4)])
-	_check(L.pos[_id(1, K.ROBOT)] == Vector2i(5, 4) and L.stunned[_id(1, K.ROBOT)] == 1, "or stunned")
+	_act(L, _id(0, K.ROBOT), [Vector2i(5, 5)])
+	_check(L.act_hero < 0 and L.stunned[_id(1, K.ROBOT)] == 0, "a robot with no room can't be picked")
 	L = _board([[0, K.NINJA, Vector2i(5, 8)], [0, K.ROBOT, Vector2i(5, 9)], [1, K.SOLDIER, Vector2i(5, 4)], [1, K.PRIEST, Vector2i(5, 3)]])
 	_act(L, _id(0, K.NINJA), [Vector2i(5, 9), Vector2i(5, 5), Vector2i(5, 4)])
 	_check(L.stunned[_id(1, K.SOLDIER)] == 1, "a ninja in robot form stuns too")
@@ -1986,18 +2021,18 @@ func _test_reaper() -> void:
 	_check(t.get(Vector2i(5, 7)) == "land" and t.has(Vector2i(5, 6)) and t.get(Vector2i(7, 8)) == "land", "an angel can land on the enemy reaper, and on mine")
 	_act(L, _id(0, K.ANGEL), [Vector2i(5, 7), Vector2i(5, 8)])
 	_check(L.alive(_id(0, K.ANGEL)) and L.pos[_id(0, K.ANGEL)] == Vector2i(5, 8) and L.alive(_id(1, K.REAPER)), "the reaper under it doesn't cut it")
-	# 로봇 · 건축가 · 닌자(무엇을 따라 하든, 아군도 적도) 칸에는 못 내려앉음, 넘어가기는 됨
+	# 로봇 · 로봇이나 천사 모습의 닌자(아군도 적도) 칸에는 못 내려앉음(상태이상이 안 걸림), 넘어가기는 됨
 	for side in 2:
-		for k in [K.ROBOT, K.ARCHITECT, K.NINJA]:
-			for form in [-1, K.KNIGHT, K.REAPER] if k == K.NINJA else [-1]:
+		for k in [K.ROBOT, K.NINJA]:
+			for form in [K.ROBOT, K.ANGEL] if k == K.NINJA else [-1]:
 				L = _board([[0, K.ANGEL, Vector2i(5, 8)], [side, k, Vector2i(5, 7)], [0, K.SOLDIER, Vector2i(9, 9)], [1, K.SOLDIER, Vector2i(0, 0)]])
 				if k == K.NINJA:
 					L.ninja_form[side] = form
 				t = L.options_for(_id(0, K.ANGEL), K.ANGEL, ST.MOVE)
 				_check(not t.has(Vector2i(5, 7)) and t.has(Vector2i(5, 6)), "no landing on %s (side %d form %d)" % [HeroLogic.NAMES[k], side, form])
-	# 나머지 영웅은 아군이든 적이든 됨
+	# 나머지 영웅은 아군이든 적이든 됨 (건축가 · 닌자도 – VER 45)
 	for side in 2:
-		for k in [K.KNIGHT, K.SOLDIER, K.MAGICIAN, K.PRIEST, K.WARRIOR, K.REAPER]:
+		for k in [K.KNIGHT, K.SOLDIER, K.MAGICIAN, K.PRIEST, K.WARRIOR, K.REAPER, K.ARCHITECT, K.NINJA]:
 			L = _board([[0, K.ANGEL, Vector2i(5, 8)], [side, k, Vector2i(5, 7)], [0, K.SOLDIER if k != K.SOLDIER else K.KNIGHT, Vector2i(9, 9)], [1, K.SOLDIER if k != K.SOLDIER else K.KNIGHT, Vector2i(0, 0)]])
 			_check(L.options_for(_id(0, K.ANGEL), K.ANGEL, ST.MOVE).get(Vector2i(5, 7)) == "land", "landing on %s (side %d)" % [HeroLogic.NAMES[k], side])
 	# 두 사신이 마주치면 동시에
@@ -2589,8 +2624,8 @@ func _test_seal() -> void:
 	var L := _board(set_up)
 	_act(L, _id(0, K.MAGICIAN), [Vector2i(5, 5)])
 	var t := L.step_options()
-	_check(t.get(Vector2i(4, 4)) == "seal" and t.get(Vector2i(6, 4)) == "seal" and t.get(Vector2i(6, 5)) == "seal" and t.get(Vector2i(5, 4)) == "seal" and not t.has(Vector2i(5, 7)),
-		"seal: an enemy in the 8 cells around its new cell (the robot and the reaper too), not 2 cells away")
+	_check(t.get(Vector2i(4, 4)) == "seal" and t.get(Vector2i(6, 5)) == "seal" and not t.has(Vector2i(6, 4)) and not t.has(Vector2i(5, 4)) and not t.has(Vector2i(5, 7)),
+		"seal: an enemy in the 8 cells around its new cell (the reaper too, not the robot or the angel), not 2 cells away")
 	L.choose(Vector2i(4, 4))
 	_check(L.sealed[_id(1, K.KNIGHT)] == 1 and L.act_hero < 0, "sealed, the action is over")
 	var h := L.state_hash()
@@ -2604,17 +2639,20 @@ func _test_seal() -> void:
 	_check(L.pos[_id(1, K.KNIGHT)] == Vector2i(3, 4) and L.act_hero < 0 and L.used == 1, "a sealed hero moves but has no ability step")
 	L.end_turn()
 	_check(L.sealed[_id(1, K.KNIGHT)] == 0, "gone when its side's turn is over")
-	# 봉인은 안 해도 됨, 배리어와 상관없음, 아군 유령과 바꾼 뒤에도
-	L = _board([[0, K.MAGICIAN, Vector2i(9, 9)], [0, K.SOLDIER, Vector2i(5, 5)], [0, K.KNIGHT, Vector2i(0, 10)], [1, K.KNIGHT, Vector2i(4, 4)], [1, K.SOLDIER, Vector2i(0, 0)]])
+	# 봉인은 안 해도 됨, 아군 유령과 바꾼 뒤에도. 배리어가 있는 적 · 자기 샘에 선 적에게는 안 걸림 (상태이상)
+	L = _board([[0, K.MAGICIAN, Vector2i(9, 9)], [0, K.SOLDIER, Vector2i(5, 5)], [0, K.KNIGHT, Vector2i(0, 10)], [1, K.KNIGHT, Vector2i(4, 4)], [1, K.PRIEST, Vector2i(6, 4)], [1, K.SOLDIER, Vector2i(0, 0)]])
 	L._kill(_id(0, K.SOLDIER), "attack")
-	L.barrier[_id(1, K.KNIGHT)] = 1
+	L.barrier[_id(1, K.PRIEST)] = 1
 	_act(L, _id(0, K.MAGICIAN), [Vector2i(5, 5)])
-	_check(L.act_step == ST.SEAL and L.act_optional and L.step_options().get(Vector2i(4, 4)) == "seal", "also after swapping with a ghost, a barrier doesn't stop it")
+	_check(L.act_step == ST.SEAL and L.act_optional and L.step_options() == {Vector2i(4, 4): "seal"}, "also after swapping with a ghost, not on a barrier")
 	var N := L.clone()
 	N.stop_action()
 	_check(N.act_hero < 0 and N.sealed[_id(1, K.KNIGHT)] == 0, "it may skip sealing")
 	L.choose(Vector2i(4, 4))
-	_check(L.sealed[_id(1, K.KNIGHT)] == 1 and L.barrier[_id(1, K.KNIGHT)] == 1, "sealed, the barrier stays")
+	_check(L.sealed[_id(1, K.KNIGHT)] == 1, "sealed")
+	L = _board([[0, K.MAGICIAN, Vector2i(9, 9)], [0, K.SOLDIER, Vector2i(5, 2)], [1, K.KNIGHT, Vector2i(5, 1)], [1, K.PRIEST, Vector2i(4, 1)], [1, K.SOLDIER, Vector2i(0, 0)]])
+	_act(L, _id(0, K.MAGICIAN), [Vector2i(5, 2)])
+	_check(L.step_options() == {Vector2i(4, 1): "seal"}, "not on an enemy standing on its own spring")
 	# 파이어볼을 쏘면 봉인 없음, 주위에 적이 없으면 바로 끝
 	L = _board([[0, K.MAGICIAN, Vector2i(5, 5)], [0, K.SOLDIER, Vector2i(9, 9)], [1, K.KNIGHT, Vector2i(5, 3)], [1, K.SOLDIER, Vector2i(4, 4)]])
 	var M := L.clone()
@@ -2628,8 +2666,8 @@ func _test_seal() -> void:
 	_check(L.act_hero < 0 and L.disabled_by[_id(0, K.MAGICIAN)] >= 0, "disabled beside an enemy warrior → no seal")
 	# 봉인된 영웅마다: 이동 뒤 능력 · 벽 치기 X, 마법사는 아무것도 못 함, 닌자는 따라 하기 X, 천사는 내려앉기 · 부활 X, 전사의 무력은 그대로
 	for k in 10:
-		if k == K.ROBOT:
-			continue
+		if k == K.ROBOT or k == K.ANGEL:
+			continue   # 로봇 · 천사는 봉인에 안 걸림
 		L = _board([[0, k, Vector2i(5, 5)], [0, K.SOLDIER if k != K.SOLDIER else K.KNIGHT, Vector2i(5, 8)], [1, K.KNIGHT, Vector2i(5, 4)], [1, K.SOLDIER, Vector2i(10, 10)]])
 		L._set_wall(Vector2i(5, 5), Vector2i(4, 5), 1)
 		L.sealed[k] = 1
@@ -2639,15 +2677,13 @@ func _test_seal() -> void:
 			continue
 		L.begin_action(k)
 		var marks := L.step_options().values()
-		_check(not marks.has("copy") and not marks.has("land"), "%s: no copying, no landing while sealed" % HeroLogic.NAMES[k])
+		_check(not marks.has("copy"), "%s: no copying while sealed" % HeroLogic.NAMES[k])
 		L.choose(Vector2i(5, 5))
 		_check(L.act_hero < 0 and L.alive(_id(1, K.KNIGHT)) and L.wall_count() == 1, "%s: no ability, no wall breaking while sealed" % HeroLogic.NAMES[k])
 		if k == K.WARRIOR:
 			_check(L.disabled_by[_id(1, K.KNIGHT)] == k, "a sealed warrior still disables")
 	L = _board([[0, K.ANGEL, Vector2i(5, 7)], [0, K.KNIGHT, Vector2i(5, 5)], [1, K.SOLDIER, Vector2i(0, 0)]])
 	L._kill(_id(0, K.KNIGHT), "attack")
-	L.sealed[_id(0, K.ANGEL)] = 1
-	_check(not L.options_for(_id(0, K.ANGEL), K.ANGEL, ST.MOVE).has(Vector2i(5, 5)), "a sealed angel can't revive")
 	# 쓰러지면 봉인도 사라짐
 	L.sealed[_id(0, K.ANGEL)] = 1
 	L._kill(_id(0, K.ANGEL), "attack")
@@ -2656,3 +2692,79 @@ func _test_seal() -> void:
 	L = _board([[0, K.NINJA, Vector2i(3, 8)], [0, K.MAGICIAN, Vector2i(3, 5)], [0, K.SOLDIER, Vector2i(7, 5)], [1, K.KNIGHT, Vector2i(6, 4)], [1, K.SOLDIER, Vector2i(0, 0)]])
 	_act(L, _id(0, K.NINJA), [Vector2i(3, 5), Vector2i(7, 5), Vector2i(6, 4)])
 	_check(L.sealed[_id(1, K.KNIGHT)] == 1 and L.act_hero < 0, "a ninja in magician form seals too")
+
+
+## 상태이상(기절 · 저주 · 봉인 · 조종): 치유의 샘, 배리어, 저주 1턴 (VER 45)
+func _test_status() -> void:
+	var sol := _id(0, K.SOLDIER)
+	var rp := _id(1, K.REAPER)
+	_check(HeroLogic.spring_cell(0) == Vector2i(5, 9) and HeroLogic.spring_cell(1) == Vector2i(5, 1), "the spring is the cell right in front of each castle")
+	# 자기 샘에 멈추면 저주 · 봉인이 풀리고, 바로 능력도 씀
+	var L := _board([[0, K.SOLDIER, Vector2i(5, 7)], [1, K.REAPER, Vector2i(0, 0)], [1, K.PRIEST, Vector2i(9, 0)]])
+	L.cursed_by[sol] = rp
+	L.sealed[sol] = 1
+	var ev := _act(L, sol, [Vector2i(5, 9)])
+	var cured := false
+	for e in ev:
+		cured = cured or (e["t"] == "cure" and int(e["id"]) == sol and e["why"] == "spring" and (e["what"] as Array).has("curse") and (e["what"] as Array).has("seal"))
+	_check(cured and L.cursed_by[sol] < 0 and L.sealed[sol] == 0 and L.act_step == ST.MINE, "healed on its own spring, and it may use its ability right away")
+	# 샘에 서 있는 동안은 안 걸림 (전사 옆이어도 기절 X, 저주 X). 벗어나면 다시 걸림
+	L = _board([[0, K.SOLDIER, Vector2i(5, 9)], [1, K.WARRIOR, Vector2i(4, 8)], [1, K.REAPER, Vector2i(5, 7)]])
+	_check(L.disabled_by[sol] < 0 and L.status_proof(sol), "no stun on its own spring beside an enemy warrior")
+	_check(not L.options_for(rp, K.REAPER, ST.REAP).has(Vector2i(5, 9)), "no curse on its own spring")
+	L._relocate(sol, Vector2i(5, 8))
+	L._update_disabled()
+	_check(L.disabled_by[sol] == _id(1, K.WARRIOR), "off the spring it is stunned again")
+	# 상대 편 샘은 효과 없음
+	L = _board([[1, K.SOLDIER, Vector2i(5, 9)], [0, K.WARRIOR, Vector2i(4, 8)], [0, K.REAPER, Vector2i(9, 9)]])
+	_check(L.disabled_by[_id(1, K.SOLDIER)] == _id(0, K.WARRIOR) and not L.status_proof(_id(1, K.SOLDIER)), "the enemy's spring does nothing")
+	# 배리어: 모든 상태이상을 풀어 줌 (전사 옆 기절도), 그 뒤로 안 걸림
+	L = _board([[0, K.PRIEST, Vector2i(5, 5)], [0, K.SOLDIER, Vector2i(6, 5)], [1, K.WARRIOR, Vector2i(7, 4)], [1, K.REAPER, Vector2i(0, 0)]])
+	_check(L.disabled_by[sol] >= 0, "stunned beside the warrior")
+	L.sealed[sol] = 1
+	L.stunned[sol] = 1
+	L.cursed_by[sol] = rp
+	ev = _act(L, _id(0, K.PRIEST), [Vector2i(5, 5), Vector2i(6, 5)])
+	var what: Array = []
+	for e in ev:
+		if e["t"] == "cure" and int(e["id"]) == sol and e["why"] == "barrier":
+			what = e["what"]
+	_check(L.barrier[sol] == 1 and L.sealed[sol] == 0 and L.stunned[sol] == 0 and L.cursed_by[sol] < 0 and L.disabled_by[sol] < 0
+		and what.has("curse") and what.has("seal") and what.has("stun"), "a barrier lifts every status")
+	_check(L.selectable().has(sol), "and the hero may act this turn")
+	# 저주는 1턴: 건 편의 다음 차례에 잡으러 갈 수 있고, 그 차례가 끝나면 풀림 (유령도)
+	for ghost in [false, true]:
+		var R := _id(0, K.REAPER)
+		var v := _id(1, K.SOLDIER)
+		L = _board([[0, K.REAPER, Vector2i(5, 5)], [0, K.PRIEST, Vector2i(9, 9)], [1, K.SOLDIER, Vector2i(5, 3)], [1, K.PRIEST, Vector2i(0, 0)]])
+		if ghost:
+			L._kill(v, "attack")
+		_act(L, R, [Vector2i(5, 5), Vector2i(5, 3)])
+		_check(L.cursed_by[v] == R, "cursed (ghost %s)" % ghost)
+		var h := L.state_hash()
+		var C := L.clone()
+		C.cursed_at[v] += 1
+		_check(C.state_hash() != h, "the curse time is part of the state")
+		L.end_turn()
+		_check(L.cursed_by[v] == R, "still cursed on the enemy's turn")
+		L.pass_turn()
+		_check(L.current == 0 and L.cursed_by[v] == R and L.options_for(R, K.REAPER, ST.REAP).get(Vector2i(5, 3)) == "doom", "on the reaper's next turn it can doom (ghost %s)" % ghost)
+		C = L.clone()
+		_act(C, R, [Vector2i(5, 5), Vector2i(5, 3)])
+		_check(not C.alive(v) and not C.has_ghost(v) and C.pos[R] == Vector2i(5, 3), "doomed")
+		L.pass_turn()
+		var off := false
+		for e in L.last_events():
+			off = off or (e["t"] == "curse_off" and (e["ids"] as Array).has(v))
+		_check(off and L.cursed_by[v] < 0, "gone once that turn is over (ghost %s)" % ghost)
+	# 유령도 자기 샘에 가면 저주가 풀리고, 샘에 선 유령에게는 못 걺
+	L = _board([[0, K.SOLDIER, Vector2i(5, 8)], [1, K.REAPER, Vector2i(5, 6)], [1, K.PRIEST, Vector2i(9, 0)]])
+	L._kill(sol, "attack")
+	L.cursed_by[sol] = rp
+	_act(L, sol, [Vector2i(5, 9)])
+	_check(L.ghost_pos[sol] == Vector2i(5, 9) and L.cursed_by[sol] < 0, "a ghost on its own spring is healed")
+	L._relocate(rp, Vector2i(5, 7))
+	_check(not L.options_for(rp, K.REAPER, ST.REAP).has(Vector2i(5, 9)), "and can't be cursed there")
+	# 로봇 · 천사는 상태이상에 안 걸림
+	L = _board([[0, K.ROBOT, Vector2i(5, 5)], [0, K.ANGEL, Vector2i(6, 6)], [1, K.WARRIOR, Vector2i(5, 6)], [1, K.PRIEST, Vector2i(0, 0)]])
+	_check(L.disabled_by[_id(0, K.ROBOT)] < 0 and L.disabled_by[_id(0, K.ANGEL)] < 0 and L.status_proof(_id(0, K.ROBOT)) and L.status_proof(_id(0, K.ANGEL)), "robots and angels are status-proof")

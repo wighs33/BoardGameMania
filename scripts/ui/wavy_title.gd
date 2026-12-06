@@ -2,7 +2,7 @@ class_name WavyTitle
 extends Control
 ## 글자마다 색이 다르고 물결처럼 출렁이는 로고 타이틀 (글자는 한 번만 그리고 자리만 옮김)
 
-var text: String = "보드게임마니아"
+var text: String = "두뇌게임마니아"
 var font_size: int = 80
 var colors: Array = [Color("#FF6B6B"), Color("#FF9F43"), Color("#FFC93C"), Color("#6BCB77"), Color("#4D96FF"), Color("#8C7AE6"), Color("#FF7EB6")]
 var outline_color: Color = Color("#3D3450")
@@ -11,6 +11,7 @@ var _key: Array = []
 var _letters: Array[Node2D] = []
 var _fs: int = 80
 var _base_y: float = 0.0
+var text_width: float = 0.0   # 지금 그린 글자 줄의 폭 (마스코트 줄이 이 폭에 맞춰 놓임)
 
 
 func _ready() -> void:
@@ -47,6 +48,7 @@ func _build() -> void:
 		for i in widths.size():
 			widths[i] *= k
 		total = max_w
+	text_width = total
 	var x := (size.x - total) / 2.0
 	_base_y = size.y / 2.0 + _fs * 0.36
 	for i in text.length():

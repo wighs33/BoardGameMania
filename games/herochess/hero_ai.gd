@@ -33,6 +33,7 @@ const GHOST_LOST := 0.04
 var level: int
 var _foe_turrets: Array[Vector2i] = []   # 위협을 계산하는 동안 상대 포탑 칸들
 var _foe_mine := 0                       # 위협을 계산하는 동안 상대 지뢰 값 (1 · 2)
+var _my_spring := HeroLogic.NONE         # 위협을 계산하는 동안 내 치유의 샘 (여기서는 전사 옆이어도 기절 X)
 var rng := RandomNumberGenerator.new()
 
 
@@ -185,7 +186,7 @@ func _dfs(S: HeroLogic, taps: Array, out: Array, own: int = 0) -> void:
 	for c in opts:
 		var mine := 0
 		if str(opts[c]) == "return" and opts.size() > 1:
-			continue   # 내려앉아 그냥 돌아가는 것은 제자리와 같음
+			continue   # 내려앉아 그냥 돌아가는 것은 제자리와 같음 (옮길 칸이 있을 때)
 		if str(opts[c]).begins_with("mine"):
 			if laid:
 				continue   # 지뢰는 어느 칸을 눌러도 상하좌우 모두에 놓음
@@ -195,7 +196,7 @@ func _dfs(S: HeroLogic, taps: Array, out: Array, own: int = 0) -> void:
 		var U := S.clone()
 		U.choose(c)
 		if str(opts[c]) == "land" and U.act_step == HeroLogic.Step.LAND and U.step_options().size() == 1:
-			continue   # 공격할 적이 없는 내려앉기
+			continue   # 옮길 칸이 없는 내려앉기
 		_dfs(U, taps + [c], out, own + mine)
 
 
@@ -410,9 +411,12 @@ func _threat(S: HeroLogic, q: int, n: int) -> float:
 		if S.turret[i] == 2 - q:
 			_foe_turrets.append(Vector2i(i % HeroLogic.W, i / HeroLogic.W))
 	var auras := S._aura_cells(1 - q)
+	var no_auras: Array[Vector2i] = []
+	_my_spring = HeroLogic.spring_cell(q)
 	var foe: Vector2i = HeroLogic.CASTLE[1 - q]
 	var mine := S.heroes_of(q)
 	var robot: int = q * HeroLogic.KINDS + K.ROBOT
+	var helper: bool = S.alive(robot) or S.alive(q * HeroLogic.KINDS + K.ANGEL) or S.alive(q * HeroLogic.KINDS + K.PRIEST)
 	var pairs: Array = []   # [이득, 영웅, 목표 번호(-1 = 성)]
 	var hitters := 0
 	for id in mine:
@@ -421,11 +425,12 @@ func _threat(S: HeroLogic, q: int, n: int) -> float:
 			continue
 		var f := 1.0
 		if S.disabled_by[id] >= 0:
-			# 무력해도 로봇이 적 전사를 밀어 풀어 준 뒤 쓸 수 있음
-			if n < 2 or S.pos[robot] == HeroLogic.NONE:
+			# 기절해도 로봇이 적 전사를 밀거나, 천사가 빼내거나, 성직자가 배리어로 풀어 준 뒤 쓸 수 있음
+			if n < 2 or not helper:
 				continue
 			f = 0.45
 		var p: Vector2i = S.pos[id]
+		var au: Array[Vector2i] = no_auras if S.barrier[id] != 0 else auras   # 배리어가 있으면 기절 X
 		# 지금 자리에서 쓸 수 있는 모습들 (닌자는 앞 · 뒤 줄 영웅의 모습)
 		var forms: Array = [k]
 		if k == K.NINJA:
@@ -435,17 +440,17 @@ func _threat(S: HeroLogic, q: int, n: int) -> float:
 					forms.append(sk)
 		var castle := false
 		for fk in forms:
-			if not castle and HeroLogic._can_siege(id) and _castle_reach(S, fk, p, foe, q, auras, id):
+			if not castle and HeroLogic._can_siege(id) and _castle_reach(S, fk, p, foe, q, au, id):
 				castle = true
 			if fk == K.ARCHITECT:
 				# 벽 3개로 둘러싸인 적의 마지막 변을 막으면 쓰러뜨리고 포탑이 됨
 				for i in cages.size():
-					if _reach(S, K.ARCHITECT, p, cages[i], auras):
+					if _reach(S, K.ARCHITECT, p, cages[i], au):
 						pairs.append([cage_v[i] * f, id, -2 - i])
 			if fk == K.NINJA or fk == K.ARCHITECT:
 				continue
 			for i in vc.size():
-				var h := _can_hit(S, fk, p, vc[i], q, id, auras, mine, n)
+				var h := _can_hit(S, fk, p, vc[i], q, id, au, mine, n)
 				if h > 0.0:
 					pairs.append([vv[i] * h * f, id, i])
 			if fk == K.REAPER and doom_i >= 0:
@@ -492,11 +497,11 @@ func _reach(S: HeroLogic, k: int, p: Vector2i, n: Vector2i, auras: Array[Vector2
 		K.WARRIOR:
 			return m == 1 and S.is_free(n) and not S.has_wall(p, n)
 		K.PRIEST:
-			return m == 1 and S.is_free(n) and not S.has_wall(p, n) and not HeroLogic._in_aura(n, auras)
+			return m == 1 and S.is_free(n) and not S.has_wall(p, n) and not _stunned_at(n, auras)
 		K.ANGEL:
 			return _angel_line(S, p, n) and S.is_free(n)
 		K.KNIGHT, K.SOLDIER:
-			if m > 2 or not S.is_free(n) or HeroLogic._in_aura(n, auras):
+			if m > 2 or not S.is_free(n) or _stunned_at(n, auras):
 				return false
 			if k == K.KNIGHT and m == 2:
 				var who := S.at(p)
@@ -511,7 +516,7 @@ func _reach(S: HeroLogic, k: int, p: Vector2i, n: Vector2i, auras: Array[Vector2
 			# 닌자는 가로 · 세로, 건축가는 8방향으로 막힐 때까지
 			if d.x != 0 and d.y != 0 and (k == K.NINJA or absi(d.x) != absi(d.y)):
 				return false
-			if HeroLogic._in_aura(n, auras):
+			if _stunned_at(n, auras):
 				return false
 			var st := Vector2i(signi(d.x), signi(d.y))
 			var c := p
@@ -522,6 +527,11 @@ func _reach(S: HeroLogic, k: int, p: Vector2i, n: Vector2i, auras: Array[Vector2
 				c = nx
 			return S.is_free(n)
 	return false
+
+
+## 칸 n 에 멈추면 상대 전사 옆이라 기절하는지 (내 샘이면 X)
+func _stunned_at(n: Vector2i, auras: Array[Vector2i]) -> bool:
+	return n != _my_spring and HeroLogic._in_aura(n, auras)
 
 
 func _mid_ok(S: HeroLogic, a: Vector2i, mid: Vector2i, b: Vector2i) -> bool:
@@ -537,11 +547,9 @@ func _castle_reach(S: HeroLogic, k: int, p: Vector2i, foe: Vector2i, q: int, aur
 		return false
 	for d in HeroLogic.DIRS4:
 		var c: Vector2i = foe + d
-		if not S.in_bounds(c) or (k == K.REAPER and HeroLogic._in_aura(c, auras)) or S._hit_stopped(c, foe, q):
+		if not S.in_bounds(c) or (k == K.REAPER and _stunned_at(c, auras)) or S._hit_stopped(c, foe, q):
 			continue
 		if _reach(S, k, p, c, auras):
-			return true
-		if k == K.ANGEL and _land_ok(S, p, c, id):
 			return true
 	return false
 
@@ -585,8 +593,8 @@ func _ball_hits(S: HeroLogic, p: Vector2i, v: Vector2i, q: int, reach: int) -> b
 	return true
 
 
-## 칸 p 의 k 모습이 움직인 뒤 칸 v 의 적을 칠 수 있는지 (1 = 됨, 0.7 = 아군이 먼저 옆에 가 주면 됨(천사), 0 = 안 됨)
-func _can_hit(S: HeroLogic, k: int, p: Vector2i, v: Vector2i, q: int, id: int, auras: Array[Vector2i], mine: Array[int], n: int) -> float:
+## 칸 p 의 k 모습이 움직인 뒤 칸 v 의 적을 칠 수 있는지 (1 = 됨, 0 = 안 됨). 천사는 조종으로 내 지뢰 · 포탑 · 사신에 옮겨 맞히는 것
+func _can_hit(S: HeroLogic, k: int, p: Vector2i, v: Vector2i, q: int, id: int, auras: Array[Vector2i], _mine: Array[int], _n: int) -> float:
 	var m := absi(p.x - v.x) + absi(p.y - v.y)
 	match k:
 		K.MAGICIAN:
@@ -630,23 +638,25 @@ func _can_hit(S: HeroLogic, k: int, p: Vector2i, v: Vector2i, q: int, id: int, a
 				if S.in_bounds(st3) and _reach(S, k, p, st3, auras):
 					return 1.0
 		K.ANGEL:
-			if m > HeroLogic.ANGEL_STEPS + 1:
+			# 적 칸에 내려앉아 조종: 내 지뢰 · 내 포탑 옆 · 내 사신의 대각선으로 한 칸 옮기면 맞음
+			if m > HeroLogic.ANGEL_STEPS or not _land_ok(S, p, v, id):
 				return 0.0
-			var best := 0.0
+			var my_mine := q + 1
+			var reapers := S._reapers_of(q)
 			for d in HeroLogic.DIRS4:
-				var c: Vector2i = v - d
-				if not S.in_bounds(c) or S.is_castle(c) or S._hit_stopped(c, v, q):
+				var c: Vector2i = v + d
+				if c == p or not S.is_free(c) or S.has_wall(v, c):
 					continue
-				if _land_ok(S, p, c, id):
+				if S.mines[c.y * HeroLogic.W + c.x] == my_mine:
 					return 1.0
-				if n >= 2 and best == 0.0 and _angel_line(S, p, c) and S.is_free(c):
-					# 아군이 먼저 그 칸에 서 주면 내려앉아 칠 수 있음
-					for h in mine:
-						var hk := HeroLogic.kind_of(h)
-						if h != id and hk != K.ROBOT and hk != K.MAGICIAN and S.disabled_by[h] < 0 and _reach(S, hk, S.pos[h], c, auras):
-							best = 0.7
-							break
-			return best
+				for r in reapers:
+					var dr: Vector2i = S.pos[r] - c
+					if absi(dr.x) == 1 and absi(dr.y) == 1:
+						return 1.0
+				for dt in HeroLogic.DIRS8:
+					if S.turret_at(c + dt) == q:
+						return 1.0
+			return 0.0
 	return 0.0
 
 

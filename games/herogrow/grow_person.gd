@@ -31,7 +31,16 @@ var walk_angle := 0.0
 var look := "default":
 	set(value):
 		look = value
-		_apply_material(_look_mat(look))
+		if _flash <= 0.0:
+			_apply_material(_look_mat(look))
+## 맞는 순간 잠깐 바뀌는 색 묶음 (기본 FLASH_LOOK. 다른 게임이 제 윤곽선 셰이더를 쓰는 색 묶음으로 바꿀 때)
+var flash_look := FLASH_LOOK
+## 물건을 든 자세: 서 있을 때 팔을 이만큼 앞으로 들고 있음 (라디안, x = 왼팔, y = 오른팔)
+var arm_hold := Vector2.ZERO
+## 말에 탄 자세 (0 ~ 1): 다리를 양옆으로 벌려 말 등에 걸침
+var ride := 0.0
+## 몸을 이만큼 올려 앉힘 (말 위). 발 밑 원점(말 · 그림자 자리)은 그대로
+var seat := 0.0
 
 static var _looks := {}     # 색 묶음 이름 → 몸 재질 (윤곽선은 그 재질의 next_pass)
 static var _meshes := {}
@@ -39,8 +48,10 @@ static var _string_mat: StandardMaterial3D
 
 var _parts: Array[MeshInstance3D] = []
 var _hips: Node3D          # 다리까지 포함한 몸 전체. 걸을 때 들썩이고 살짝 숙임
+var _shapes := {}          # 몸 도형: "torso" → 몸통, "arm" · "leg" → [왼쪽, 오른쪽] (모양을 바꿀 때 씀)
 var _legs: Array[Node3D] = []
 var _arms: Array[Node3D] = []
+var _hands: Array[Node3D] = []   # 손 (물건을 쥐어 줄 때 생김): 팔 끝에 붙어 흔들림을 따라가되, 서 있을 땐 몸 기준 똑바로
 var _phase := randf() * TAU
 var _walk := 0.0           # 0 = 서 있음, 1 = 보통 걸음
 var _stride := 1.0         # 1 = 앞으로 걸음, -1 = 뒷걸음
@@ -52,6 +63,9 @@ var _punch_arm := 0        # 0 = 왼팔, 1 = 오른팔 (번갈아 냄)
 var _hurt_t := -1.0
 var _flash := 0.0
 var _down_t := -1.0        # 쓰러지기 시작한 뒤 흐른 시간. -1 = 서 있음
+var _gesture := ""         # 지금 하는 몸짓 (gesture)
+var _gesture_t := -1.0     # 몸짓을 시작한 뒤 흐른 시간. -1 = 안 함
+var _gesture_len := 0.5
 
 var _bow: Node3D           # 활 (없으면 null). 평소엔 등에, 쏠 때는 왼손에
 var _strings: Array[MeshInstance3D] = []   # 시위 두 가닥 (활 끝 → 당기는 손 → 다른 활 끝)
@@ -69,6 +83,11 @@ static func set_colors(body: Color, line: Color, width_px: float = 2.0, look_nam
 	var line_mat: ShaderMaterial = mat.next_pass
 	line_mat.set_shader_parameter("line_color", line)
 	line_mat.set_shader_parameter("width_px", width_px)
+
+
+## 색 묶음의 몸 재질 (윤곽선은 next_pass). 사람 말고 다른 물건도 같은 모습으로 그릴 때 씀
+static func look_material(look_name: String) -> StandardMaterial3D:
+	return _look_mat(look_name)
 
 
 static func _look_mat(look_name: String) -> StandardMaterial3D:
@@ -220,29 +239,32 @@ static func make_arrow(look_name: String) -> Node3D:
 func _ready() -> void:
 	_hips = Node3D.new()
 	add_child(_hips)
-	_part(_hips, "torso", Vector3(0, 0.57, 0), Vector3(1, 1, 0.78))
+	_shapes["torso"] = [_part(_hips, "torso", Vector3(0, 0.57, 0), Vector3(1, 1, 0.78))]
+	_shapes["leg"] = []
+	_shapes["arm"] = []
 	_part(_hips, "head", Vector3(0, 0.93, 0))
 	for side: float in [-1.0, 1.0]:
 		var leg := Node3D.new()
 		leg.position = Vector3(0.075 * side, 0.38, 0)
 		_hips.add_child(leg)
-		_part(leg, "leg", Vector3(0, -0.18, 0))
+		_shapes["leg"].append(_part(leg, "leg", Vector3(0, -0.18, 0)))
 		_legs.append(leg)
 		var arm := Node3D.new()
 		arm.position = Vector3(0.17 * side, 0.72, 0)
 		_hips.add_child(arm)
-		_part(arm, "arm", Vector3(0, -0.14, 0))
+		_shapes["arm"].append(_part(arm, "arm", Vector3(0, -0.14, 0)))
 		_arms.append(arm)
 	_apply_material(_look_mat(look))
 
 
-func _part(parent: Node3D, kind: String, pos: Vector3, scl: Vector3 = Vector3.ONE) -> void:
+func _part(parent: Node3D, kind: String, pos: Vector3, scl: Vector3 = Vector3.ONE) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	m.mesh = _mesh(kind)
 	m.position = pos
 	m.scale = scl
 	parent.add_child(m)
 	_parts.append(m)
+	return m
 
 
 func _apply_material(mat: Material) -> void:
@@ -305,8 +327,72 @@ func attach(node: Node3D) -> void:
 	node.reparent(_hips, true)
 
 
+## 몸 도형 모양을 바꿉니다 (_ready 뒤에, 예: 히어로 체스 로봇의 각진 몸). which: "torso" · "arm" · "leg" (양쪽 다).
+## 자리 · 움직임 · 색은 그대로
+func set_shape(which: String, mesh: Mesh, scl: Vector3 = Vector3.ONE) -> void:
+	for m: MeshInstance3D in _shapes[which]:
+		m.mesh = mesh
+		m.scale = scl
+
+
+## 물건을 달아 줍니다 (_ready 뒤에). where: "root" = 발밑 원점(말처럼 몸과 따로), "body" = 몸(머리 위 물건 · 등의 칼 등),
+## "hand_l" / "hand_r" = 손에 쥠 (물건 좌표는 서 있을 때 몸 기준 그대로, 걸을 때는 팔을 따라 흔들림).
+## 물건 안의 MeshInstance3D 는 이 사람 색 묶음을 씁니다 (맞으면 같이 번쩍임). meta "own_material" 이 있으면 제 재질 그대로
+func equip(node: Node3D, where: String) -> void:
+	var parent: Node3D = _hips
+	if where == "root":
+		parent = self
+	elif where == "hand_l" or where == "hand_r":
+		parent = _hand(0 if where == "hand_l" else 1)
+	parent.add_child(node)
+	_collect(node)
+	_apply_material(_look_mat(flash_look if _flash > 0.0 else look))
+
+
+func _collect(n: Node) -> void:
+	if n is MeshInstance3D and not n.has_meta("own_material"):
+		_parts.append(n)
+	for c in n.get_children():
+		_collect(c)
+
+
+## 손 (0 = 왼손, 1 = 오른손): 물건을 옮겨 쥐여 줄 때
+func hand(i: int) -> Node3D:
+	return _hand(i)
+
+
+## 몸 (머리 · 몸통 · 팔다리가 붙은 노드): 등에 멘 물건을 다시 돌려 놓을 때
+func body() -> Node3D:
+	return _hips
+
+
+func _hand(i: int) -> Node3D:
+	if _hands.is_empty():
+		for k in 2:
+			var h := Node3D.new()
+			h.position = Vector3(0, -(ARM_LENGTH - 0.03), 0)
+			_arms[k].add_child(h)
+			_hands.append(h)
+	return _hands[i]
+
+
 ## 주먹을 냅니다 (양팔 번갈아). windup 초 동안 팔을 뒤로 당겼다가 내지릅니다.
 ## 주먹이 다 뻗는 순간은 windup + PUNCH_PEAK 초 뒤입니다.
+## 몸짓 (히어로 체스의 이동 · 능력 순간). length 초 동안 하고 서 있는 자세로 돌아옵니다.
+##   "swing" 오른팔을 머리 위로 들었다 앞으로 내려침   "slam" · "cleave" 두 팔을 들었다 내려치며 웅크림 (cleave = 두 손 무기)
+##   "thrust" 오른팔을 뒤로 당겼다 앞으로 찌름          "throw" 오른팔을 뒤로 젖혔다 앞으로 던짐
+##   "cast" 두 팔을 위로 벌려 듦   "raise_l" · "raise_r" 한 팔을 높이 듦   "reach" 두 팔을 앞으로 뻗음
+##   "dash" 몸을 숙이고 두 팔을 뒤로 (달리기)   "spin" 두 팔을 옆으로 벌림 (몸을 돌리는 건 부르는 쪽에서)
+## 손에 쥔 물건은 팔을 따라 같이 움직입니다.
+func gesture(name: String, length: float = 0.5) -> void:
+	if _down_t >= 0.0:
+		return
+	_punch_t = -1.0
+	_gesture = name
+	_gesture_t = 0.0
+	_gesture_len = maxf(length, 0.05)
+
+
 func punch(windup: float = 0.0) -> void:
 	if _down_t >= 0.0:
 		return
@@ -328,7 +414,7 @@ func hurt() -> void:
 	_cancel_aim()
 	_hurt_t = 0.0
 	_flash = 0.09
-	_apply_material(_look_mat(FLASH_LOOK))
+	_apply_material(_look_mat(flash_look))
 
 
 ## 뒤로 벌러덩 쓰러집니다.
@@ -339,7 +425,7 @@ func knock_out() -> void:
 	_down_t = 0.0
 	speed = 0.0
 	_flash = 0.09
-	_apply_material(_look_mat(FLASH_LOOK))
+	_apply_material(_look_mat(flash_look))
 
 
 ## 다시 일으켜 세웁니다 (처음부터 다시 할 때).
@@ -378,7 +464,7 @@ func _process(delta: float) -> void:
 		_phase = wrapf(_phase + _stride * speed * delta / (STEP_LENGTH * 2.0) * TAU, 0.0, TAU)
 	var swing := sin(_phase) * 0.55 * _walk
 	var leg_x := [swing, -swing]
-	var arm_x := [-swing * 0.85, swing * 0.85]
+	var arm_x := [-swing * 0.85 + arm_hold.x, swing * 0.85 + arm_hold.y]
 	var arm_z := [-0.14, 0.14]          # 팔을 몸에서 살짝 벌림 (왼팔 -, 오른팔 +)
 	var arm_len := [1.0, 1.0]
 	var lean := -0.07 * _walk           # 앞으로 살짝 숙임 (+ 는 뒤로 젖힘)
@@ -426,6 +512,65 @@ func _process(delta: float) -> void:
 			arm_z[0] -= 0.5 * s
 			arm_z[1] += 0.5 * s
 
+	# 몸짓: g = 0 → 1 진행. 들어가는 정도(up · fwd …)를 smoothstep 으로 올렸다 내림
+	if _gesture_t >= 0.0 and _down_t < 0.0:
+		_gesture_t += delta
+		var g := _gesture_t / _gesture_len
+		if g >= 1.0:
+			_gesture_t = -1.0
+		else:
+			match _gesture:
+				"swing", "slam", "cleave":
+					var up := smoothstep(0.0, 0.3, g) * (1.0 - smoothstep(0.3, 0.45, g))
+					var down := smoothstep(0.3, 0.45, g) * (1.0 - smoothstep(0.7, 1.0, g))
+					for a: int in ([1] if _gesture == "swing" else [0, 1]):
+						arm_x[a] += up * (2.9 - arm_x[a]) + down * (0.9 - arm_x[a])
+					if _gesture == "swing":
+						lean += 0.12 * up - 0.3 * down
+						twist += 0.35 * up - 0.3 * down
+					else:
+						lean += 0.1 * up - 0.35 * down
+						lift += 0.05 * up - 0.12 * down
+				"thrust":
+					var wind := smoothstep(0.0, 0.22, g) * (1.0 - smoothstep(0.22, 0.34, g))
+					var fwd := smoothstep(0.22, 0.34, g) * (1.0 - smoothstep(0.65, 1.0, g))
+					arm_x[1] += wind * (-0.6 - arm_x[1]) + fwd * (1.55 - arm_x[1])
+					arm_len[1] = 1.0 + 0.3 * fwd
+					twist += -0.3 * wind + 0.4 * fwd
+					lean -= 0.2 * fwd
+				"throw":
+					var wind := smoothstep(0.0, 0.3, g) * (1.0 - smoothstep(0.3, 0.42, g))
+					var fwd := smoothstep(0.3, 0.42, g) * (1.0 - smoothstep(0.65, 1.0, g))
+					arm_x[1] += wind * (-2.5 - arm_x[1]) + fwd * (1.5 - arm_x[1])
+					twist += -0.45 * wind + 0.45 * fwd
+					lean += 0.1 * wind - 0.25 * fwd
+				"cast", "raise_l", "raise_r":
+					var up := smoothstep(0.0, 0.3, g) * (1.0 - smoothstep(0.7, 1.0, g))
+					if _gesture != "raise_r":
+						arm_x[0] += up * (2.6 - arm_x[0])
+					if _gesture != "raise_l":
+						arm_x[1] += up * (2.6 - arm_x[1])
+					if _gesture == "cast":
+						arm_z[0] -= 0.4 * up
+						arm_z[1] += 0.4 * up
+						lift += 0.04 * up
+					lean += 0.1 * up
+				"reach":
+					var out := smoothstep(0.0, 0.25, g) * (1.0 - smoothstep(0.6, 1.0, g))
+					for a in 2:
+						arm_x[a] += out * (1.5 - arm_x[a])
+						arm_len[a] = 1.0 + 0.25 * out
+					lean -= 0.15 * out
+				"dash":
+					var d := smoothstep(0.0, 0.2, g) * (1.0 - smoothstep(0.7, 1.0, g))
+					for a in 2:
+						arm_x[a] += d * (-1.1 - arm_x[a])
+					lean -= 0.35 * d
+				"spin":
+					var o := smoothstep(0.0, 0.15, g) * (1.0 - smoothstep(0.8, 1.0, g))
+					arm_z[0] -= 1.3 * o
+					arm_z[1] += 1.3 * o
+
 	# 활: aim = 활 자세로 들어간 정도, pull = 시위를 당긴 정도, follow = 놓은 뒤 손이 뒤로 빠지는 정도
 	var aim := 0.0
 	var pull := 0.0
@@ -463,7 +608,7 @@ func _process(delta: float) -> void:
 		arm_z = [-0.14 - 1.1 * fall, 0.14 + 1.1 * fall]
 		arm_len = [1.0, 1.0]
 
-	_hips.position.y = lift
+	_hips.position.y = lift + seat
 	_hips.rotation = Vector3(lean, twist, tilt)
 	# 서 있을 때는 숨 쉬듯 아주 조금 늘었다 줄었다
 	_breath += delta * 2.2
@@ -472,9 +617,14 @@ func _process(delta: float) -> void:
 	# 다리는 걷는 쪽으로 (몸통이 활 자세로 비튼 만큼은 되돌려서). 쓰러질 때는 몸을 따라감
 	var leg_yaw := 0.0 if _down_t >= 0.0 else _leg_yaw - twist
 	for i in 2:
-		_legs[i].rotation = Vector3(leg_x[i], leg_yaw, 0.0)
+		var spread := (-0.62 if i == 0 else 0.62) * ride   # 말 탄 자세: 다리를 바깥으로 벌림
+		_legs[i].rotation = Vector3(leg_x[i] - 0.35 * ride, leg_yaw, spread)
 		_arms[i].rotation = Vector3(arm_x[i], 0.0, arm_z[i])
 		_arms[i].scale = Vector3(1.0, arm_len[i], 1.0)
+	# 손에 쥔 물건: 서 있는 자세만큼 팔이 돈 것을 되돌려 몸 기준 똑바로, 팔이 늘어난 만큼도 되돌림 (흔들림 · 주먹은 따라감)
+	for i in _hands.size():
+		var rest := Basis.from_euler(Vector3([arm_hold.x, arm_hold.y][i], 0.0, -0.14 if i == 0 else 0.14))
+		_hands[i].basis = Basis.from_scale(Vector3(1.0, 1.0 / maxf(0.01, _arms[i].scale.y), 1.0)) * rest.inverse()
 
 	if _bow == null:
 		return

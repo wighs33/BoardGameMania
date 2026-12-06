@@ -1,6 +1,6 @@
 class_name WallBoard
 extends Control
-## 벽 땅따먹기 보드 – 그리기와 터치 입력 담당 (규칙 판단은 컨트롤러/로직에서)
+## 집넓히기 보드 – 그리기와 터치 입력 담당 (규칙 판단은 컨트롤러/로직에서)
 
 signal cell_pressed(cell: Vector2i)
 signal edge_pressed(dir: int)
@@ -302,8 +302,9 @@ func _draw_piece(i: int, map: PackedInt32Array, owners: Array, tint: bool) -> vo
 	if tint and map.size() > 0:
 		var c := logic.piece_pos[i]
 		happy = (owners[map[c.y * logic.size + c.x]] as Array).size() == 1
-	var square := logic.rule == 2 and logic.piece_kind[i] == WallLogic.Kind.SQUARE
-	PieceArt.draw_piece(self, center, r, col, _time, float(i), lift, happy, square)
+	var kind := logic.piece_kind[i]
+	PieceArt.draw_piece(self, center, r, col, _time, float(i), lift, happy,
+		kind == WallLogic.Kind.SQUARE, -1, true, kind == WallLogic.Kind.TRI)
 
 
 # ── 입력 ───────────────────────────────────────────────

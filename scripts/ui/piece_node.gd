@@ -7,6 +7,9 @@ var color: Color = Color.WHITE
 var phase: float = 0.0
 var happy: bool = false
 var square: bool = false
+var tri: bool = false                 # 세모 몸통 (집넓히기)
+var look: int = PieceArt.Look.BEAN   # 메인 메뉴 마스코트 모양 (두뇌 · 전구 · 안경 캐릭터)
+var stretch: float = 1.0             # 두뇌를 가로로 늘리는 배율
 var _blink: bool = false
 var _key: Array = []
 var _shadow: Node2D
@@ -29,7 +32,7 @@ func _init(p_color: Color = Color.WHITE, p_phase: float = 0.0, p_happy: bool = f
 ## t: 시간(깜빡임용), lift: 0~1 점프 높이
 func pose(t: float, lift: float = 0.0) -> void:
 	_blink = PieceArt.blinking(t, phase)
-	var key := [r, color, happy, square, _blink]
+	var key := [r, color, happy, square, look, stretch, _blink, tri]
 	if key != _key:
 		_key = key
 		_shadow.queue_redraw()
@@ -37,7 +40,7 @@ func pose(t: float, lift: float = 0.0) -> void:
 	var l := clampf(lift, 0.0, 1.0)
 	_body.position = Vector2(0, -l * r * 0.9)
 	_shadow.position = Vector2(0, r * 0.82)
-	_shadow.scale = Vector2.ONE * (0.95 - l * 0.3) / 0.95
+	_shadow.scale = Vector2(stretch, 1.0) * (0.95 - l * 0.3) / 0.95
 
 
 func _draw_shadow() -> void:
@@ -47,4 +50,4 @@ func _draw_shadow() -> void:
 
 func _draw_body() -> void:
 	if r > 0.5:
-		PieceArt.draw_body(_body, Vector2.ZERO, r, color, _blink, happy, square)
+		PieceArt.draw_body(_body, Vector2.ZERO, r, color, _blink, happy, square, look, stretch, tri)

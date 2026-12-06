@@ -1,9 +1,12 @@
 class_name WallAI
 extends RefCounted
-## 벽 땅따먹기 AI (룰 1 · 룰 2, 2인/3인 공용)
+## 집넓히기 AI (2인/3인 공용)
 ##  - 평가: '보로노이 영역'(각 칸을 더 가까운 말의 주인 땅으로 가정) + 확정 땅 보너스
 ##    여러 상대가 있으면 가장 앞선 상대와의 차이를 봄
 ##  - 벽 부수기는 아껴 쓰도록 사용 비용을 둠
+##  - 세모가 내 벽을 넘는 수도 destinations() 가 알려 주는 대로 한 수로 봄
+##    어려움에서 다음 사람의 수를 만들기 전에는 집에 들어간 세모를 잠그고(lock_housed_triangles) 되돌릴 때 푼다
+##    (평가 함수는 잠금을 안 보므로 점수만 낼 때는 잠금 확인을 건너뜀)
 ##  - 쉬움: 가끔 엉뚱한 수 + 큰 랜덤 / 보통: 1수 앞 최선 / 어려움: 다음 사람의 응수까지 2수 앞
 ##  - 스레드에서 돌릴 수 있도록 넘겨받은 WallLogic 복사본만 건드림
 
@@ -103,28 +106,34 @@ func _moves(L: WallLogic, p: int) -> Array:
 	for i in L.pieces_of(p):
 		var dests := L.destinations(i, can_break)
 		for cell in dests:
-			var broken: Vector2i = dests[cell]["broken"]
+			var e: Dictionary = dests[cell]
+			var broken: Vector2i = e["broken"]
 			for d in L.open_dirs_after(cell, broken):
 				out.append([i, cell, d, broken])
 	return out
 
 
-## 되돌리기용 정보: [원래 위치, 부순 벽의 원래 값]
-func _apply(L: WallLogic, mv: Array, p: int) -> Array:
+## 되돌리기용 정보: [원래 위치, 부순 벽의 원래 값, 이번 수로 잠긴 세모들]
+## lock: 이 수 뒤에 수를 더 만들 때만 true (집에 든 세모 잠금)
+func _apply(L: WallLogic, mv: Array, p: int, lock: bool = false) -> Array:
 	var i: int = mv[0]
 	var cell: Vector2i = mv[1]
 	var broken: Vector2i = mv[3]
-	var saved := [L.piece_pos[i], 0]
+	var saved := [L.piece_pos[i], 0, []]
 	if broken.x >= 0:
 		saved[1] = L.get_slot(broken)
 		L.set_slot(broken, 0)
 		L.breaks_left[p] -= 1
 	L.piece_pos[i] = cell
 	L.set_wall(cell, int(mv[2]), p + 1)
+	if lock:
+		saved[2] = L.lock_housed_triangles()
 	return saved
 
 
 func _undo(L: WallLogic, mv: Array, p: int, saved: Array) -> void:
+	for k in saved[2]:
+		L.tri_locked[k] = 0
 	L.set_wall(mv[1], int(mv[2]), 0)
 	L.piece_pos[int(mv[0])] = saved[0]
 	var broken: Vector2i = mv[3]
@@ -172,7 +181,7 @@ func choose_move(L: WallLogic, me: int) -> Array:
 		var mv: Array = scored[k][1]
 		if float(scored[k][0]) >= 900.0:
 			return mv
-		var saved := _apply(L, mv, me)
+		var saved := _apply(L, mv, me, true)
 		var worst := INF
 		var replies := _moves(L, opp)
 		if replies.is_empty() or L.is_finished():
@@ -195,10 +204,17 @@ func choose_move(L: WallLogic, me: int) -> Array:
 
 
 ## 말 놓기: [칸, 말 종류]
+## 멀리 가는 네모 → 동그라미 → 세모 순으로 놓음 (가장 덜 움직이는 세모는 판이 보인 뒤 마지막에)
+const PLACE_PREF := [WallLogic.Kind.SQUARE, WallLogic.Kind.ROUND, WallLogic.Kind.TRI]
+
+
 func choose_placement(L: WallLogic, me: int) -> Array:
 	var kinds: Array = L.remaining_kinds(me)
-	# 룰 2: 잘 움직이는 사각 말부터
-	var kind: int = WallLogic.Kind.SQUARE if kinds.has(WallLogic.Kind.SQUARE) else int(kinds[0])
+	var kind: int = int(kinds[0])
+	for k in PLACE_PREF:
+		if kinds.has(k):
+			kind = k
+			break
 	var cands: Array = []
 	var mid := (L.size - 1) / 2.0
 	for y in L.size:

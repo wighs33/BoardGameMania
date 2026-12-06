@@ -1,6 +1,6 @@
 class_name HeroFx
 extends RefCounted
-## 히어로 체스 공격 · 능력 효과 그리기 (돌진 · 베기 · 빛기둥 · 파이어볼 · 십자 · 충격파 · 낫 · 유령 소용돌이 …)
+## 히어로 체스 공격 · 능력 효과 그리기 (돌진 · 베기 · 빛기둥 · 파이어볼 · 십자 · 충격파 · 낫 · 유령 소용돌이 · 휘두른 자국 · 표창 …)
 ## HeroBoard 가 효과마다 매 프레임 부름. 위치와 크기는 화면 좌표로 받아요
 
 
@@ -197,6 +197,30 @@ static func draw(ci: CanvasItem, kind: String, pa: Vector2, pb: Vector2, s: floa
 			for i in 3:
 				var ang := k * 8.0 + TAU * i / 3.0
 				HeroArt._star(ci, pa + Vector2(cos(ang) * s * 0.3, -s * 0.45 + sin(ang) * s * 0.08), s * 0.11 * fade + 1.0, Color(HeroBoard.GOLD, fade))
+		"whoosh":
+			# 휘두른 자국: 공격하는 영웅 둘레를 대상 쪽으로 휙 지나가는 흰 호 (밝은 바닥에서도 보이게 진한 테두리)
+			var dir := pb - pa
+			var ang := dir.angle() if dir.length() > 2.0 else -PI / 2.0
+			var sweep := clampf(k / 0.5, 0.0, 1.0)
+			var a1 := ang - 1.2 + 2.4 * sweep
+			var a0 := maxf(ang - 1.2, a1 - 1.5)
+			var rad := s * 0.42
+			var w := s * 0.11 * (1.0 - k * 0.6)
+			ci.draw_arc(pa, rad, a0, a1, 20, Color(0.1, 0.1, 0.1, 0.45 * fade), w + 3.0, true)
+			ci.draw_arc(pa, rad, a0, a1, 20, Color(col, 0.95 * fade), w, true)
+			ci.draw_arc(pa, rad * 0.86, a0 + 0.3, a1, 16, Color(col, 0.6 * fade), w * 0.4, true)
+		"shuriken":
+			# 표창: 빙글빙글 돌며 날아감
+			var e3 := clampf(k / 0.75, 0.0, 1.0)
+			if k < 0.75:
+				var sp := pa.lerp(pb, e3)
+				var pts := PackedVector2Array()
+				for i in 8:
+					var ang2 := k * 30.0 + TAU * i / 8.0
+					pts.append(sp + Vector2(cos(ang2), sin(ang2)) * s * (0.13 if i % 2 == 0 else 0.045))
+				ci.draw_colored_polygon(pts, col)
+				HeroArt._outline(ci, pts, Color(0.1, 0.1, 0.1), maxf(1.5, s * 0.025))
+				ci.draw_circle(sp, s * 0.02, Color(0.1, 0.1, 0.1), true, -1.0, true)
 
 
 static func _half_heart(ci: CanvasItem, s: float, side: float, a: float) -> void:

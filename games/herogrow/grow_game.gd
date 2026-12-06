@@ -2,9 +2,10 @@ extends GameScreen
 ## 영웅키우기: 흰 영웅 하나가 바닥에서 끝없이 솟아오르는 검은 적들과 싸우는 3D 미니게임.
 ## 적은 화살 한 방에 쓰러지고, 영웅만 체력이 있어 머리 위에 체력바가 뜹니다.
 ## 이동: 화면을 누른 채 끌기 (누른 자리에 조이스틱이 생김), 또는 WASD
-## 활: 오른쪽 아래 화살 방향 패드를 누르고 있는 동안 끄는 쪽으로 계속 쏩니다 (또는 방향키).
-## 쏘는 동안 몸은 쏘는 쪽을 보고 다리는 걷는 쪽으로 걷습니다 (옆걸음·뒷걸음). 시위를 당기다 맞으면 끊깁니다.
+## 활: 언제나 저절로 계속 쏩니다. 평소엔 바라보는 쪽(걷는 쪽)으로, 오른쪽 아래 화살 방향 패드(또는 방향키)를
+## 누르고 있으면 끄는 쪽으로. 그때 몸은 쏘는 쪽을 보고 다리는 걷는 쪽으로 걷습니다 (옆걸음·뒷걸음). 시위를 당기다 맞으면 끊깁니다.
 ## 영웅은 주먹을 쓰지 않습니다. 적은 주먹 전에 팔을 뒤로 당기므로, 그 사이에 피할 수 있습니다.
+## 적은 버틴 시간이 길수록 많아집니다. 위쪽 테스트 버튼으로 이동속도·공격속도·부채꼴·연속 화살을 올립니다 (새 판마다 처음으로).
 ## 팝업(시작·게임 방법·나가기 확인·결과)이 떠 있는 동안은 3D 세상이 통째로 멈춥니다.
 
 const FLOOR_SHADER := preload("res://games/herogrow/grow_floor.gdshader")
@@ -16,22 +17,37 @@ const CAM_DISTANCE := 20.0
 const BODY := 0.42            # 사람끼리 이보다 가까이 겹치지 않음
 const REACH := 0.78           # 주먹이 닿는 거리 (몸 중심 사이)
 const PLAYER_SPEED := 2.6
-const ENEMY_SPEED := 1.25
+const ENEMY_SPEED := 1.25     # 처음 적 걷는 빠르기
+const ENEMY_SPEED_GAIN := 0.25   # 버틴 시간 1분마다 적 걷는 빠르기 +25% (4분 ×2, 8분 ×3, 상한 없음)
 const PLAYER_HP := 100.0
 const ENEMY_DAMAGE := 7.0
 const ENEMY_WINDUP := 0.28    # 적이 팔을 뒤로 당기는 시간 = 피할 틈
+const ENEMY_PUNCH_GAP := Vector2(0.6, 1.05)   # 적이 주먹을 낸 뒤 다음 주먹까지 (최소, 최대 초). 주먹 동작 0.58초 포함
+# 적은 영웅에게 곧장 다가가되, 바로 앞이 다른 적에게 막히면 옆으로 비켜 감
+# (앞줄은 그대로 밀고 들어오고, 뒤에서 막힌 적만 무리 가장자리로 퍼져 돌아 들어옴)
+const LOOK := 0.75            # 이 거리 안에서 영웅 쪽(앞)을 가로막은 적을 살핌
+const SIDE_HOLD := 0.35       # 비켜 갈 쪽을 앞이 트인 뒤에도 이만큼 기억 (좌우로 떨지 않게)
+const SIDE_PUSH := 0.6        # 비켜 가는 동안에도 영웅 쪽으로 밀고 들어가는 비율 (옆 1 : 앞 0.6, 비스듬히 비킴)
+const BLOCK_SLOW := 0.8       # 앞 적이 내 빠르기의 이만큼보다 느리게 다가가고 있으면 막힌 것 (같이 걷는 중이면 안 막힘)
 const STUN := 0.22            # 맞으면 이 시간 동안 아무것도 못 함
 const RISE_TIME := 0.45       # 새 적이 바닥에서 솟아오르는 시간
 const BOW_DRAW := 0.36        # 활을 꺼내 시위를 다 당기기까지
 const BOW_COOLDOWN := 0.55    # 쏜 뒤 다음 화살까지
 const ARROW_SPEED := 14.0
 const ARROW_RANGE := 9.0
-const ARROW_HIT := 0.2        # 화살과 적 몸 중심이 이만큼 가까우면 맞음
+const ARROW_HIT := 0.26       # 화살과 적 몸 중심이 이만큼 가까우면 맞음 (어깨·팔 바깥 0.22~0.23 + 화살촉 0.03)
 const STICK_R := 90.0
 const AIM_R := 90.0           # 화살 방향 패드 반지름
 const AIM_DEAD := 0.25        # 패드 가운데를 이만큼 안 벗어나면 방향 없음 (바라보는 쪽으로 쏨)
 const PLAYER_BAR := Color(0.32, 0.8, 0.42)
 const OVER_DELAY := 0.9       # 쓰러진 뒤 결과 창이 뜨기까지
+# 적은 버틴 시간이 길수록 많아짐
+const SPAWN_SPEEDUP := 40.0   # 이 시간마다 적이 솟아오르는 간격이 한 배씩 짧아짐 (40초 뒤 절반, 80초 뒤 1/3)
+# 테스트용 능력치 버튼 (한 번 누를 때마다)
+const TEST_SPEED_STEP := 0.1  # 이동속도 +10%
+const TEST_RATE_STEP := 0.2   # 공격 속도 +20% (시위 당기기와 쏜 뒤 쉬는 시간이 그만큼 짧아짐)
+const FAN_ANGLE := 12.0       # 부채꼴 화살 사이 각도 (도)
+const MULTI_GAP := 0.1        # 연속 화살 사이 시간
 
 
 class Fighter:
@@ -49,6 +65,10 @@ class Fighter:
 	var stun := 0.0
 	var rise := 0.0               # 바닥에서 솟아오르는 중이면 남은 시간
 	var pace := 1.0
+	var side := 0.0               # 앞이 막혀 비켜 가는 쪽 (+1 / -1, 0 = 안 비킴). 영웅 둘레를 도는 방향
+	var side_t := 0.0             # 비켜 갈 쪽을 기억하는 남은 시간
+	var blocked := false          # 지난번에 살폈을 때 앞이 막혀 있었는지
+	var idx := 0                  # 이번 프레임 enemies 안 번호 (_epos·_evel 칸)
 	var aim_t := -1.0             # 활 시위를 당기기 시작한 뒤 흐른 시간. -1 = 안 당김
 	var bow_cd := 0.0
 
@@ -69,6 +89,9 @@ var _fallen: Array = []           # 쓰러진 적 {f, knock, t, size}: 잠시 �
 var _bursts: Array = []           # 맞은 자리 번쩍임 {at, t}
 var _arrows: Array = []           # 날아가거나 바닥에 떨어진 화살 {node, dir, dist, fly, t}
 var _spawn_timer := 1.0
+var _frame := 0
+var _epos := PackedVector2Array()  # 이번 프레임 처음의 적 자리·빠르기 (막혔는지 살필 때 씀)
+var _evel := PackedVector2Array()
 var _game_over := false
 var _over_t := 0.0
 var _result_shown := false
@@ -86,6 +109,15 @@ var _hud: Control
 var _top: Control                 # 상단 바 (뒤로 · 제목 · 게임 방법). 여기서 시작한 터치는 조이스틱이 아님
 var _kills_label: Label
 var _old_touch_emulation := false
+var _time := 0.0                  # 이번 판에서 버틴 시간 (적이 늘어나는 기준)
+# 테스트용 능력치 (새 판마다 처음으로)
+var _speed_lv := 0
+var _rate_lv := 0
+var _fan := 1                     # 한 번에 부채꼴로 퍼져 나가는 화살 수
+var _multi := 1                   # 같은 방향으로 연달아 쏘는 횟수
+var _volleys: Array = []          # 연속 화살 중 아직 안 나간 것 {t, dir, offset}
+var _test_row: Control            # 테스트용 능력치 버튼 줄. 여기서 시작한 터치도 조이스틱이 아님
+var _test_buttons: Array[Button] = []
 
 
 # ══════════════════════════════════════════════════════
@@ -98,9 +130,10 @@ func _game_title() -> String:
 func _rules_text() -> String:
 	return ("[b]목표[/b]  바닥에서 끝없이 솟아오르는 검은 적을 쓰러뜨리며 최대한 오래 버텨요.\n"
 		+ "[b]이동[/b]  화면 아무 곳이나 누른 채 끌면 그 자리에 조이스틱이 생겨요.\n"
-		+ "[b]활[/b]  오른쪽 아래 동그란 패드를 누르고 있는 동안, 끄는 쪽으로 화살이 계속 나가요. 쏘는 동안 영웅은 그쪽을 보고, 발은 걷는 쪽으로 걸어요. 시위를 당기다 맞으면 끊겨요.\n"
-		+ "[b]적[/b]  화살 한 방에 쓰러져요. 주먹을 내기 전에 팔을 뒤로 당기니, 그 틈에 피하세요.\n"
-		+ "[b]체력[/b]  맞을 때마다 줄어들고, 다 떨어지면 끝나요. 많이 쓰러뜨릴수록 적이 한꺼번에 더 많이 나와요.\n"
+		+ "[b]활[/b]  저절로 계속 쏴요. 평소엔 바라보는 쪽(걷는 쪽)으로 나가고, 오른쪽 아래 동그란 패드를 누르고 있으면 끄는 쪽으로 나가요. 그때 영웅은 쏘는 쪽을 보고, 발은 걷는 쪽으로 걸어요. 시위를 당기다 맞으면 끊겨요.\n"
+		+ "[b]적[/b]  화살 한 방에 쓰러져요. 앞이 다른 적에게 막힌 적은 양옆으로 비켜 무리 가장자리로 돌아 들어와요. 주먹을 내기 전에 팔을 뒤로 당기니, 그 틈에 피하세요.\n"
+		+ "[b]체력[/b]  맞을 때마다 줄어들고, 다 떨어지면 끝나요. 오래 버틸수록 적이 더 자주 솟아오르고 더 빨리 걸어요. 쓰러뜨리지 못한 적은 계속 쌓여요.\n"
+		+ "[b]테스트 버튼[/b]  위쪽 버튼으로 이동속도·공격속도·부채꼴 화살·연속 화살을 올려 볼 수 있어요. 새 판을 시작하면 처음으로 돌아가요.\n"
 		+ "[b]키보드[/b]  이동 WASD, 활 방향키 (누르고 있는 동안 그쪽으로 쏴요)")
 
 
@@ -232,6 +265,23 @@ func _build_ui() -> void:
 	_kills_label = UIKit.make_label("", 34, Color(0.08, 0.08, 0.08), 800)
 	col.add_child(_kills_label)
 
+	# 테스트용 능력치 버튼: 이동속도 · 공격 속도 · 부채꼴 화살 · 연속 화살
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(row)
+	_test_row = row
+	for i in 4:
+		var b := UIKit.make_button("", Color(0.3, 0.3, 0.3), Vector2(0, 0), 21)
+		for key in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			var sb := b.get_theme_stylebox(key) as StyleBoxFlat
+			sb.content_margin_left = 6
+			sb.content_margin_right = 6
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(_on_test_button.bind(i))
+		row.add_child(b)
+		_test_buttons.append(b)
+
 	# 팝업 레이어 (GameScreen 의 시작·게임 방법·나가기 확인·결과 창이 여기에 뜸)
 	overlay = Control.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -263,6 +313,41 @@ func restart() -> void:
 	_cam_at = Vector2.ZERO
 	_place_camera()   # 시작 창 뒤로도 영웅이 보이게 (멈춘 동안은 _process 가 카메라를 옮기지 않음)
 	_reset_touches()
+	_time = 0.0
+	_speed_lv = 0
+	_rate_lv = 0
+	_fan = 1
+	_multi = 1
+	_volleys.clear()
+	_aim_dir = Vector2.ZERO
+	_update_test_buttons()
+
+
+## 테스트용 능력치 버튼: 0 이동속도, 1 공격 속도, 2 부채꼴 화살, 3 연속 화살
+func _on_test_button(i: int) -> void:
+	match i:
+		0: _speed_lv += 1
+		1: _rate_lv += 1
+		2: _fan += 1
+		3: _multi += 1
+	_update_test_buttons()
+
+
+func _update_test_buttons() -> void:
+	if _test_buttons.is_empty():
+		return
+	_test_buttons[0].text = "이동속도 +\n×%.1f" % _speed()
+	_test_buttons[1].text = "공격속도 +\n×%.1f" % _rate()
+	_test_buttons[2].text = "부채꼴 +\n%d발" % _fan
+	_test_buttons[3].text = "연속 +\n%d발" % _multi
+
+
+func _speed() -> float:
+	return 1.0 + TEST_SPEED_STEP * _speed_lv
+
+
+func _rate() -> float:
+	return 1.0 + TEST_RATE_STEP * _rate_lv
 
 
 func _make_fighter(is_player: bool, at: Vector2) -> Fighter:
@@ -293,8 +378,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			if _top.get_global_rect().grow(8.0).has_point(event.position):
-				return   # 뒤로 · 게임 방법 버튼 자리
+			if _top.get_global_rect().grow(8.0).has_point(event.position) \
+					or _test_row.get_global_rect().grow(4.0).has_point(event.position):
+				return   # 뒤로 · 게임 방법 · 테스트 버튼 자리
 			if _game_over:
 				if _result_shown:
 					reopen_result()   # '판 보기'로 결과 창을 닫은 뒤 화면을 누르면 다시 열림
@@ -386,7 +472,10 @@ func _process(delta: float) -> void:
 		return
 	delta = minf(delta, 0.05)
 
+	if not _game_over:
+		_time += delta
 	_update_player(delta)
+	_update_volleys(delta)
 	_update_enemies(delta)
 	_update_arrows(delta)
 	_separate()
@@ -410,7 +499,8 @@ func _process(delta: float) -> void:
 		if _over_t > OVER_DELAY and not _result_shown:
 			_result_shown = true
 			_show_over()
-	_kills_label.text = "쓰러뜨린 적  %d" % kills
+	var sec := int(_time)
+	_kills_label.text = "쓰러뜨린 적  %d    ·    %d:%02d" % [kills, sec / 60, sec % 60]
 	_hud.queue_redraw()
 
 
@@ -441,50 +531,72 @@ func _update_player(delta: float) -> void:
 		_move(f, delta)
 		return
 	var input := _move_input()
-	var want := input * PLAYER_SPEED
+	var want := input * PLAYER_SPEED * _speed()
 	if f.stun > 0.0:
 		want = Vector2.ZERO   # 맞으면 잠깐 멈춰 섬
 	f.vel = f.vel.lerp(want, 1.0 - exp(-14.0 * delta))
 
-	# 활: 패드를 누르고 있는 동안 그 방향으로 계속 쏨 (시위를 당기는 동안에도 그대로 걸음)
-	var shooting := _aim_held()
+	# 활: 언제나 저절로 계속 쏨 (시위를 당기는 동안에도 그대로 걸음).
+	# 패드를 밀고 있으면 그 방향으로, 아니면 바라보는 쪽(걷는 쪽)으로.
 	var aim := _aim_input()
 	if aim != Vector2.ZERO:
-		_aim_dir = aim
-	elif not shooting and f.aim_t < 0.0:
-		_aim_dir = Vector2.ZERO   # 손을 떼고 당기던 화살도 다 쏘면 방향을 잊음
+		_aim_dir = aim   # 손을 떼도 다음 한 발까지는 이 방향 (_fire 에서 잊음)
 	if f.aim_t >= 0.0:
 		f.aim_t += delta
-		if f.aim_t >= BOW_DRAW:
+		if f.aim_t >= BOW_DRAW / _rate():
 			_fire(f)
-	elif shooting and f.stun <= 0.0 and f.bow_cd <= 0.0:
-		if _aim_dir == Vector2.ZERO:
-			_aim_dir = f.facing()   # 패드 가운데만 눌렀으면 바라보던 쪽으로
+	elif f.stun <= 0.0 and f.bow_cd <= 0.0:
 		f.aim_t = 0.0
-		f.body.shoot(BOW_DRAW)
+		f.body.shoot(BOW_DRAW / _rate())
 		_aim_tap = 0.0
 
-	# 몸: 쏘는 동안은 쏘는 쪽을, 아니면 걷는 쪽을 봄 (다리는 _move 에서 걷는 쪽으로)
+	# 몸: 패드로 정한 쪽이 있으면 그쪽을, 아니면 걷는 쪽을 봄 (다리는 _move 에서 걷는 쪽으로)
 	if f.stun <= 0.0:
-		if (shooting or f.aim_t >= 0.0) and _aim_dir != Vector2.ZERO:
+		if _aim_dir != Vector2.ZERO:
 			_face(f, _aim_dir, 1.0 - exp(-18.0 * delta))
 		elif input.length() > 0.1:
 			_face(f, input, 1.0 - exp(-14.0 * delta))
 	_move(f, delta)
 
 
-## 시위를 놓아 화살을 날립니다. 화살은 패드로 정한 방향으로 곧게 날아갑니다.
+## 시위를 놓아 화살을 날립니다. 화살은 패드로 정한 방향 (없으면 지금 바라보는 쪽)으로 곧게 날아갑니다.
+## 부채꼴 화살이 여러 발이면 그 방향을 가운데로 FAN_ANGLE 씩 벌어지고,
+## 연속 화살이 여러 발이면 같은 방향으로 MULTI_GAP 초마다 (부채꼴째로) 한 번 더 나갑니다.
 func _fire(f: Fighter) -> void:
 	var nocked: Transform3D = f.body.release()
 	f.aim_t = -1.0
-	f.bow_cd = BOW_COOLDOWN
+	f.bow_cd = BOW_COOLDOWN / _rate()
 	if _aim_dir != Vector2.ZERO:
 		_face(f, _aim_dir, 1.0)   # 몸이 아직 덜 돌았어도 정한 방향 그대로
+	if not _aim_held():
+		_aim_dir = Vector2.ZERO   # 패드에서 손을 뗐으면 이 한 발까지만 그 방향, 다음부터는 바라보는 쪽
 	var dir := f.facing()
-	var arrow := GrowPerson.make_arrow("player")
-	_world.add_child(arrow)
-	arrow.transform = Transform3D(Basis.looking_at(Vector3(dir.x, 0, dir.y), Vector3.UP), nocked.origin)
-	_arrows.append({"node": arrow, "dir": dir, "dist": 0.0, "fly": true, "t": 0.0})
+	var offset := nocked.origin - f.body.position   # 시위에 건 화살 자리 (영웅 기준). 연속 화살도 여기서 나감
+	_shoot_fan(dir, offset)
+	for i in range(1, _multi):
+		_volleys.append({"t": i * MULTI_GAP, "dir": dir, "offset": offset})
+
+
+func _shoot_fan(dir: Vector2, offset: Vector3) -> void:
+	var origin := player.body.position + offset
+	for i in _fan:
+		var d := dir.rotated(deg_to_rad(FAN_ANGLE) * (i - (_fan - 1) * 0.5))
+		var arrow := GrowPerson.make_arrow("player")
+		_world.add_child(arrow)
+		arrow.transform = Transform3D(Basis.looking_at(Vector3(d.x, 0, d.y), Vector3.UP), origin)
+		_arrows.append({"node": arrow, "dir": d, "dist": 0.0, "fly": true, "t": 0.0})
+
+
+## 연속 화살 중 차례가 된 것을 쏩니다 (영웅이 쓰러지면 그만)
+func _update_volleys(delta: float) -> void:
+	if _game_over:
+		_volleys.clear()
+		return
+	for v in _volleys.duplicate():
+		v.t -= delta
+		if v.t <= 0.0:
+			_shoot_fan(v.dir, v.offset)
+			_volleys.erase(v)
 
 
 func _update_arrows(delta: float) -> void:
@@ -536,7 +648,85 @@ func _arrow_hit(a: Dictionary, e: Fighter) -> void:
 	e.body.attach(node)
 
 
+## 영웅 쪽(f)으로 곧장 가되, 바로 앞에 나보다 느린 (멈춰 있거나 막혀 있는) 적이 있으면 비스듬히 옆으로 비켜 가는 방향 (길이 1).
+## 비켜 갈 쪽: 막은 적들이 치우친 반대쪽, 한가운데를 막았으면 둘레에 적이 더 적은 쪽.
+## 한 번 고른 쪽은 SIDE_HOLD 동안 기억해서, 막힐 때마다 같은 쪽으로 영웅 둘레를 돌며 빈자리를 찾음.
+## 막혔는지는 적마다 두 프레임에 한 번만 다시 살핌 (적이 많을 때 가볍게).
+func _chase_dir(e: Fighter, f: Vector2, grid: Dictionary, delta: float) -> Vector2:
+	if (_frame + e.idx) % 2 == 0:
+		_check_blocked(e, f, grid, delta * 2.0)
+	if not e.blocked:
+		return f
+	return (Vector2(-f.y, f.x) * e.side + f * SIDE_PUSH).normalized()
+
+
+## e 의 바로 앞(영웅 쪽 f)을 나보다 느린 적이 막고 있는지 보고, 막혔으면 비켜 갈 쪽(e.side)을 정함.
+## grid = LOOK 크기 칸별 적 번호, _epos/_evel = 이번 프레임 처음의 자리·빠르기
+func _check_blocked(e: Fighter, f: Vector2, grid: Dictionary, dt: float) -> void:
+	var p := _epos[e.idx]
+	var side_v := Vector2(-f.y, f.x)
+	var slow := _enemy_speed() * e.pace * BLOCK_SLOW
+	var blocked := false
+	var lat_sum := 0.0      # 막은 적들이 옆으로 치우친 정도 (+ 면 side_v 쪽)
+	var crowd := 0.0        # 둘레 적 수: side_v 쪽이 많으면 +
+	var cx := floori(p.x / LOOK)
+	var cy := floori(p.y / LOOK)
+	for gx in range(cx - 1, cx + 2):
+		for gy in range(cy - 1, cy + 2):
+			var cell: Variant = grid.get(Vector2i(gx, gy))
+			if cell == null:
+				continue
+			for j: int in cell:
+				if j == e.idx:
+					continue
+				var r := _epos[j] - p
+				if r.length_squared() > LOOK * LOOK:
+					continue
+				var lat := r.dot(side_v)
+				crowd += signf(lat)
+				if r.dot(f) > 0.05 and absf(lat) < BODY * 0.9 and _evel[j].dot(f) < slow:
+					blocked = true
+					lat_sum += lat
+	e.blocked = blocked
+	if not blocked:
+		e.side_t -= dt
+		if e.side_t <= 0.0:
+			e.side = 0.0
+		return
+	if e.side == 0.0:
+		if absf(lat_sum) > 0.05:
+			e.side = -signf(lat_sum)
+		elif crowd != 0.0:
+			e.side = -signf(crowd)
+		else:
+			e.side = 1.0 if randf() < 0.5 else -1.0
+	e.side_t = SIDE_HOLD
+
+
+## 지금 적이 걷는 빠르기: 버틴 시간이 길수록 빨라짐
+func _enemy_speed() -> float:
+	return ENEMY_SPEED * (1.0 + ENEMY_SPEED_GAIN * _time / 60.0)
+
+
 func _update_enemies(delta: float) -> void:
+	# 앞이 막혔는지 살필 때 가까운 적만 보려고: 자리·빠르기를 배열에 한 번 담고 LOOK 크기 칸으로 나눔
+	_frame += 1
+	var n := enemies.size()
+	_epos.resize(n)
+	_evel.resize(n)
+	var grid := {}
+	for i in n:
+		var e := enemies[i]
+		e.idx = i
+		var p := e.pos()
+		_epos[i] = p
+		_evel[i] = e.vel
+		if e.rise <= 0.0:
+			var cell := Vector2i(floori(p.x / LOOK), floori(p.y / LOOK))
+			if grid.has(cell):
+				grid[cell].append(i)
+			else:
+				grid[cell] = [i]
 	for e: Fighter in enemies.duplicate():
 		e.cooldown -= delta
 		e.stun -= delta
@@ -552,10 +742,10 @@ func _update_enemies(delta: float) -> void:
 			pass
 		elif e.stun <= 0.0 and e.punch_t < 0.0:
 			if d > REACH - 0.08:
-				want = to / d * ENEMY_SPEED * e.pace
+				want = _chase_dir(e, to / d, grid, delta) * _enemy_speed() * e.pace
 			elif e.cooldown <= 0.0:
 				_start_punch(e, ENEMY_WINDUP)
-				e.cooldown = randf_range(0.9, 1.6)
+				e.cooldown = randf_range(ENEMY_PUNCH_GAP.x, ENEMY_PUNCH_GAP.y)
 			_face(e, to, 1.0 - exp(-10.0 * delta))
 		elif e.punch_t >= 0.0 and e.punch_t < e.windup:
 			_face(e, to, 1.0 - exp(-5.0 * delta))   # 팔을 당기는 동안은 천천히 따라 돎 → 옆으로 피할 수 있음
@@ -633,25 +823,56 @@ func _face(f: Fighter, dir: Vector2, weight: float) -> void:
 
 
 ## 사람끼리 겹치면 서로 밀어냅니다. 영웅은 덜 밀려서 적에게 둘러싸여도 헤쳐 나갈 수 있음.
+## 모두를 서로 견주면 적이 200명일 때 2만 쌍이라 느려서, 바닥을 BODY 크기 칸으로 나눠
+## 자기 칸과 둘레 8칸에 있는 사람끼리만 견줍니다 (BODY 보다 가까운 사람은 반드시 그 안에 있음).
+## 미는 순서와 몫은 전과 같고, 위치는 배열에서 바로바로 고친 뒤 마지막에 한 번에 옮깁니다.
 func _separate() -> void:
-	var all: Array = enemies.duplicate()
+	var all: Array[Fighter] = []
+	for e in enemies:
+		if e.rise <= 0.0:   # 솟아오르는 중인 적은 아직 안 밀림
+			all.append(e)
 	if not _game_over:
 		all.append(player)
-	for i in all.size():
-		for j in range(i + 1, all.size()):
-			var a: Fighter = all[i]
-			var b: Fighter = all[j]
-			if a.rise > 0.0 or b.rise > 0.0:
-				continue
-			var d := b.pos() - a.pos()
-			var dist := d.length()
-			if dist >= BODY:
-				continue
-			var n := d / dist if dist > 0.001 else Vector2.RIGHT
-			var share := 0.3 if a.player else (0.7 if b.player else 0.5)
-			var gap := Vector3(n.x, 0, n.y) * (BODY - dist)
-			a.body.position -= gap * share
-			b.body.position += gap * (1.0 - share)
+	var n := all.size()
+	var pos := PackedVector2Array()
+	pos.resize(n)
+	var grid := {}
+	for i in n:
+		var p := all[i].pos()
+		pos[i] = p
+		var key := Vector2i(floori(p.x / BODY), floori(p.y / BODY))
+		if grid.has(key):
+			grid[key].append(i)
+		else:
+			grid[key] = [i]
+	var moved := PackedByteArray()
+	moved.resize(n)
+	for i in n:
+		var cx := floori(pos[i].x / BODY)
+		var cy := floori(pos[i].y / BODY)
+		for gx in range(cx - 1, cx + 2):
+			for gy in range(cy - 1, cy + 2):
+				var cell: Variant = grid.get(Vector2i(gx, gy))
+				if cell == null:
+					continue
+				for j: int in cell:
+					if j <= i:
+						continue
+					var d := pos[j] - pos[i]
+					var dist := d.length()
+					if dist >= BODY:
+						continue
+					var nrm := d / dist if dist > 0.001 else Vector2.RIGHT
+					var share := 0.3 if all[i].player else (0.7 if all[j].player else 0.5)
+					var gap := nrm * (BODY - dist)
+					pos[i] -= gap * share
+					pos[j] += gap * (1.0 - share)
+					moved[i] = 1
+					moved[j] = 1
+	for i in n:
+		if moved[i] == 1:
+			all[i].body.position.x = pos[i].x
+			all[i].body.position.z = pos[i].y
 
 
 func _update_fallen(delta: float) -> void:
@@ -668,15 +889,15 @@ func _update_fallen(delta: float) -> void:
 			_fallen.erase(d)
 
 
-## 적은 영웅 근처(3.2 이상 떨어진 곳) 바닥에서 솟아오릅니다. 많이 쓰러뜨릴수록 한꺼번에 더 많이 나옴.
+## 적은 영웅 근처(3.2 이상 떨어진 곳) 바닥에서 솟아오릅니다.
+## 버틴 시간이 길수록 더 자주 나오고 (SPAWN_SPEEDUP), 쓰러뜨리지 못하면 상한 없이 계속 쌓임.
 func _spawn(delta: float) -> void:
 	if _game_over:
 		return
 	_spawn_timer -= delta
-	var cap := mini(2 + kills / 3, 8)
-	if _spawn_timer > 0.0 or enemies.size() >= cap:
+	if _spawn_timer > 0.0:
 		return
-	_spawn_timer = randf_range(0.8, 1.6)
+	_spawn_timer = randf_range(0.8, 1.6) / (1.0 + _time / SPAWN_SPEEDUP)
 	var at := Vector2.ZERO
 	for tries in 12:
 		at = Vector2.from_angle(randf() * TAU) * randf_range(2.0, ARENA - 0.8)

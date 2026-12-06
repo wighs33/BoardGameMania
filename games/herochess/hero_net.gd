@@ -8,7 +8,7 @@ extends RefCounted
 ## 지문(h)은 보낸 쪽이 그 일을 한 뒤의 HeroLogic.state_hash() – 받은 쪽도 같아야 함
 
 ## 규칙이 바뀌면 올림: 같은 버전끼리만 매칭됨
-const VER := 44
+const VER := 45
 const GAME := "herochess"
 
 
